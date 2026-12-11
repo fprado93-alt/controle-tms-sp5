@@ -185,8 +185,10 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
     <div id="batches" class="mut"></div>
     <div id="admBox" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
       <h3 style="margin:0 0 6px;font-size:16px">Acesso dos funcionários</h3>
-      <p class="mut" style="margin:0 0 8px">O funcionário cria a conta na tela de entrada com o email dele. Depois você libera o email aqui.</p>
-      <form id="acForm" class="row"><input id="acEmail" type="email" placeholder="email@empresa.com.br" required style="flex:1 1 240px;max-width:360px"><button class="pri">Liberar acesso</button></form>
+      <p class="mut" style="margin:0 0 8px">Crie o login (na tela de entrada ou no Firebase) e libere o email aqui, escolhendo o tipo de acesso. <b>Importador</b> vê e importa planilhas; <b>Visualização</b> só vê, filtra, copia e exporta.</p>
+      <form id="acForm" class="row"><input id="acEmail" type="email" placeholder="email@empresa.com.br" required style="flex:1 1 240px;max-width:360px">
+        <select id="acTipo" style="font:16px Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><option value="ver">Visualização</option><option value="imp">Importador</option></select>
+        <button class="pri">Liberar acesso</button></form>
       <div id="acList" class="mut" style="margin-top:8px"></div>
     </div>
   </details>
@@ -380,7 +382,7 @@ function parseSheet(rows,fname){
     out.push([t,li.get(lk),cl(g(r,'erp')),cl(g(r,'sto')),cl(g(r,'tar')),sm,eo,tot==null?'':tot].join(','))}
   b.r=out.join('\n');b.n=out.length;return b}
 const CFG=window.TMS_CONFIG||{},CH=8000;
-let fdb=null,user=null,isAdmin=false,loadedFrom=0,lotes=[];
+let fdb=null,user=null,isAdmin=false,canImport=false,loadedFrom=0,lotes=[];
 const DIAS=CFG.diasCarregados||62;$('diasTxt').textContent=DIAS;
 function status(t){const n=S.length;$('status').textContent=t||(n?`${n.toLocaleString('pt-BR')} pedidos · ${dayBr(minDays()[0])} a ${dayBr(maxDays()[0])}`:'Sem dados no período carregado')}
 
@@ -392,7 +394,7 @@ async function saveBatch(b,lines,fonte){
   let n=0;for(const[d,ls]of parts){status(`Salvando no banco… ${++n} de ${parts.length}`);
     await fdb.collection('tms_dados').add({kind:'tms-v1',lote:ref.id,fonte,em,day:d,tipos:b.tipos,dists:b.dists,lojas:b.lojas,r:ls.join('\n')})}
   await ref.set({fonte,em,n:lines.length,por:user.email,dias:[...byDay.keys()].sort((x,y)=>x-y)})}
-$('file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!isAdmin)return;
+$('file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!canImport)return;
   try{status('Lendo planilha…');const X=await loadXL();
     for(const f of fs){const wb=X.read(await f.arrayBuffer(),{type:'array'});const rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
       const b=parseSheet(rows,f.name);const added=merge(b,true);
@@ -412,9 +414,9 @@ $('batches').addEventListener('click',async e=>{const b=e.target.closest('.del')
 $('maisHist').addEventListener('click',async e=>{e.target.disabled=true;try{const to=loadedFrom;loadedFrom-=60;await loadDays(loadedFrom,to);renderChips();apply();status();toast('Histórico carregado')}catch(err){toast('Erro ao carregar histórico')}e.target.disabled=false});
 
 /* acesso dos funcionários (admin) */
-async function loadAcesso(){const s=await fdb.collection('acesso').get();$('acList').innerHTML=s.empty?'Nenhum email liberado ainda.':'<ul>'+s.docs.map(d=>`<li>${esc(d.id)} <button class="acDel" data-e="${esc(d.id)}">Remover</button></li>`).join('')+'</ul>'}
-$('acForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('acEmail').value.trim().toLowerCase();if(!em)return;try{await fdb.collection('acesso').doc(em).set({por:user.email,em:new Date().toISOString()});$('acEmail').value='';toast(em+' liberado');loadAcesso()}catch(err){toast('Não foi possível liberar')}});
-let acAsk='';$('acList').addEventListener('click',async e=>{const b=e.target.closest('.acDel');if(!b)return;const em=b.dataset.e;if(acAsk!==em){acAsk=em;b.textContent='Confirmar remoção';return}try{await fdb.collection('acesso').doc(em).delete();toast('Acesso removido');loadAcesso()}catch(err){toast('Não foi possível remover')}});
+async function loadAcesso(){const s=await fdb.collection('acesso').get();$('acList').innerHTML=s.empty?'Nenhum email liberado ainda.':'<ul>'+s.docs.map(d=>{const imp=d.data().importa===true;return `<li style="margin:6px 0">${esc(d.id)} · <b>${imp?'Importador':'Visualização'}</b> <button class="acTog" data-e="${esc(d.id)}" data-i="${imp?1:0}">${imp?'Mudar para Visualização':'Mudar para Importador'}</button> <button class="acDel" data-e="${esc(d.id)}">Remover</button></li>`}).join('')+'</ul>'}
+$('acForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('acEmail').value.trim().toLowerCase();if(!em)return;try{const imp=$('acTipo').value==='imp';await fdb.collection('acesso').doc(em).set({por:user.email,em:new Date().toISOString(),importa:imp});$('acEmail').value='';toast(em+' liberado como '+(imp?'Importador':'Visualização'));loadAcesso()}catch(err){toast('Não foi possível liberar')}});
+let acAsk='';$('acList').addEventListener('click',async e=>{const t=e.target.closest('.acTog');if(t){try{await fdb.collection('acesso').doc(t.dataset.e).update({importa:t.dataset.i!=='1'});toast('Tipo de acesso alterado');loadAcesso()}catch(err){toast('Não foi possível alterar')}return}const b=e.target.closest('.acDel');if(!b)return;const em=b.dataset.e;if(acAsk!==em){acAsk=em;b.textContent='Confirmar remoção';return}try{await fdb.collection('acesso').doc(em).delete();toast('Acesso removido');loadAcesso()}catch(err){toast('Não foi possível remover')}});
 
 /* login */
 let mode='in';const lerr=t=>$('lgErr').textContent=t;
@@ -432,7 +434,8 @@ else{firebase.initializeApp(CFG);fdb=firebase.firestore();
     if(!u){$('login').style.display='grid';return}
     $('login').style.display='none';$('who').textContent=u.email;$('sair').style.display='';
     isAdmin=(u.email||'').toLowerCase()===String(CFG.adminEmail||'').toLowerCase();
-    $('impBtn').style.display=isAdmin?'':'none';$('admBox').style.display=isAdmin?'':'none';
+    canImport=isAdmin;if(!isAdmin){try{const a=await fdb.collection('acesso').doc((u.email||'').toLowerCase()).get();canImport=a.exists&&a.data().importa===true}catch(_){}}
+    $('impBtn').style.display=canImport?'':'none';$('admBox').style.display=isAdmin?'':'none';
     try{loadedFrom=TODAY-DIAS;await loadDays(loadedFrom);renderChips();apply();status();await loadLotes();if(isAdmin)loadAcesso()}
     catch(err){status(' ');if(err.code==='permission-denied')toast('Seu acesso ainda não foi liberado. Peça ao Felipe para liberar o email '+u.email);else toast('Erro ao carregar: '+err.message)}});}
 }
