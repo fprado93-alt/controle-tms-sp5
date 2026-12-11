@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de TMS</title>
+<meta name="claude:search" content="Controle de TMS: painel de tempo médio de separação (TMS) de pedidos por loja e distrito. Importa a planilha analítica exportada do WMS, calcula o tempo contando só entre 08h e 22h e filtra por data, tipo de pedido, distrito, loja e pedido com um clique. Mostra em qual período do dia o TMS é mais alto, por loja, e alerta das lojas acima da meta de 15 minutos, com exportação em Excel e cópia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: painel de operação, direto, como a página de números de um jornal
+   IDEA: o cronômetro de separação — relógio que só corre das 08h às 22h
+   PICTURE: o TMS médio grande contra a meta de 15 min, e o relógio do dia por hora
+   COLOUR and TYPE: gelo #dff1f7, tinta #06222e, rosa #ff2e7e para o que estoura a meta; Space Grotesk + Inter
+   LAYOUT: filtros de um clique no topo, número e alerta lado a lado, ranking e detalhe abaixo */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0c3242);--ink:light-dark(#06222e,#e6f4f8);--mut:light-dark(#4a6873,#93b3bd);--line:light-dark(#bcdbe5,#1d4b5c);--hot:#ff2e7e;--ok:light-dark(#0f7a5a,#4fd1a5);--chip:light-dark(#eef8fb,#0a2a37)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:22px}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut);font-size:14px}
+button,.btn{font:500 15px Inter,sans-serif;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input{font:16px Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;padding-bottom:0}
+.top h1{font-size:clamp(28px,4vw,42px)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#status{font-size:14px;color:var(--mut)}
+.mark{display:inline-block;font:600 13px "Space Grotesk",sans-serif;background:var(--ink);color:var(--bg);padding:4px 10px;border-radius:6px;margin-bottom:10px}
+footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--mut)}footer b{color:var(--ink)}
+</style>
+<header class="band"><div class="wrap top">
+  <div><span class="mark">Distrito SP5</span><h1>Controle de TMS</h1>
+  <p class="mut" style="margin:6px 0 0">O relógio do TMS só corre das 08h às 22h: para às 22h e volta às 08h. Pedido executado com o relógio travado conta como 0:00. Meta: 15 min.</p></div>
+  <div class="acts">
+    <span id="status">Carregando dados…</span>
+    <span id="who" class="mut"></span>
+    <label class="btn pri" for="file" id="impBtn" style="display:none">Importar planilha</label>
+    <button id="sair" style="display:none">Sair</button>
+    <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv" multiple hidden>
+  </div>
+</div></header>
+
+<style>
+.filters{display:grid;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lab{font-size:13px;color:var(--mut);width:100%;margin-bottom:-2px}
+.chip{min-height:36px;padding:6px 12px;border-radius:999px;background:var(--chip);font-size:14px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+#lojaBox{max-height:150px;overflow-y:auto;padding:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+</style>
+<section class="band" style="padding-top:18px;padding-bottom:0"><div class="wrap panel filters">
+  <div class="row"><span class="lab">Data de integração</span>
+    <input type="date" id="dFrom" aria-label="De"> <span class="mut">até</span> <input type="date" id="dTo" aria-label="Até">
+    <span class="chips" id="presets"></span>
+  </div>
+  <div><span class="lab">Tipo de pedido</span><div class="chips" id="tipoBox"></div></div>
+  <div><span class="lab">Distrito</span><div class="chips" id="distBox"></div></div>
+  <div><div class="row"><span class="lab">Loja</span><input id="lojaQ" placeholder="Buscar loja (ex.: ARUJ)" style="flex:1 1 220px;max-width:320px"></div>
+    <div class="chips" id="lojaBox" style="margin-top:8px"></div></div>
+  <div class="row"><span class="lab">Pedido Stoom ou ERP (cole um ou vários)</span>
+    <input id="pedQ" placeholder="532227601, 532235602…" style="flex:1 1 260px;max-width:460px">
+    <button id="clear">Limpar filtros</button>
+  </div>
+</div></section>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(56px,9vw,104px);letter-spacing:-.02em}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.kpis div{border-top:1px solid var(--line);padding-top:8px}.kpis b{display:block;font:600 24px "Space Grotesk",sans-serif}
+.hours{position:relative;height:210px;display:flex;align-items:flex-end;gap:3px;margin-top:14px;padding-bottom:22px}
+.hours .b{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}
+.hours .b i{display:block;width:100%;background:var(--ink);border-radius:4px 4px 0 0;opacity:.85}
+.hours .b i.hot{background:var(--hot);opacity:1}.hours .b.night i{opacity:.25}
+.hours .b span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut)}
+.meta{position:absolute;left:0;right:0;border-top:2px dashed var(--hot)}
+.meta em{position:absolute;right:0;top:-20px;font:500 12px Inter;color:var(--hot);font-style:normal}
+#empty{display:none}
+</style>
+<section class="band"><div class="wrap">
+  <div class="panel" id="empty"><h2>Sem pedidos nesse período</h2><p class="mut" id="emptyTxt"></p><button id="lastDay" class="pri">Ver último dia com dados</button></div>
+  <div class="hero" id="hero">
+    <div class="panel">
+      <span class="mut" id="perTxt">TMS médio</span>
+      <div class="big" id="avg">–</div>
+      <div class="mut" id="avgTxt"></div>
+      <div class="kpis">
+        <div><span class="mut">Pedidos</span><b id="kPed">–</b></div>
+        <div><span class="mut">Acima de 15 min</span><b id="kAc">–</b></div>
+        <div><span class="mut">Lojas acima da meta</span><b id="kLj">–</b></div>
+      </div>
+      <p class="mut" id="zeroTxt" style="margin:12px 0 0"></p>
+    </div>
+    <div class="panel">
+      <h2>TMS médio por hora de integração</h2>
+      <p class="mut" style="margin:4px 0 0">Barras claras: pedidos que caíram entre 22h e 08h (o relógio começa às 08h).</p>
+      <div class="hours" id="hours"></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.alert{background:var(--card);border:2px solid var(--hot);border-radius:16px;padding:18px}
+.alert h2{color:var(--hot)}
+.msg{margin:10px 0 14px;font-size:16px}
+.alGrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}
+@media(max-width:860px){.alGrid{grid-template-columns:minmax(0,1fr)}}
+.bar{height:8px;border-radius:4px;background:var(--hot)}
+.rk td:last-child{width:30%}
+#alTbl{max-height:420px;overflow-y:auto}
+.hot{color:var(--hot);font-weight:600}
+</style>
+
+<style>
+.pers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+@media(max-width:760px){.pers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.per{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--chip)}
+.per.top{border:2px solid var(--hot)}
+.per b{display:block;font:600 34px/1.1 "Space Grotesk",sans-serif;margin:4px 0}
+.per .bar{margin-top:10px}
+.find{font-size:17px;margin:8px 0 0}
+.heat td.c{text-align:center;font-variant-numeric:tabular-nums;border-left:2px solid var(--card)}
+.heat td.c small{display:block;font-size:11px;color:var(--mut)}
+</style>
+<section class="band" style="padding-top:0" id="perSec"><div class="wrap panel">
+  <div class="row" style="justify-content:space-between"><h2 id="perHead">Em qual período o TMS fica mais alto</h2><button id="perCopy">Copiar análise</button></div>
+  <p class="find" id="perFind"></p>
+  <p class="mut" style="margin:4px 0 0">Período pela hora em que o pedido caiu (integração). Na madrugada o relógio só começa às 08h, então esse tempo mostra a fila acumulada da abertura.</p>
+  <div class="pers" id="pers"></div>
+  <h3 style="margin:22px 0 6px;font-size:16px">Por loja: TMS médio em cada período</h3>
+  <p class="mut" style="margin:0 0 8px">As 15 lojas com maior TMS no filtro. Em rosa, acima de 15 min; em negrito, o pior período de cada loja.</p>
+  <div class="scroll"><table class="heat"><thead><tr><th>Loja</th><th class="n">TMS geral</th><th style="text-align:center">Manhã</th><th style="text-align:center">Tarde</th><th style="text-align:center">Noite</th><th style="text-align:center">Madrugada</th><th>Período crítico</th></tr></thead><tbody id="heat"></tbody></table></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap alert" id="alert">
+  <div class="row" style="justify-content:space-between">
+    <h2 id="alTitle">Alerta de TMS</h2>
+    <div class="acts"><button id="alCopy">Copiar alerta</button><button id="alExp" class="pri">Exportar alerta</button></div>
+  </div>
+  <p class="msg" id="alMsg"></p>
+  <div class="alGrid">
+    <div><h3 style="margin:0 0 6px;font-size:16px">Piores lojas (TMS médio)</h3>
+      <div class="scroll"><table class="rk"><thead><tr><th>Loja</th><th class="n">TMS</th><th class="n">Acima</th><th></th></tr></thead><tbody id="worst"></tbody></table></div></div>
+    <div><h3 style="margin:0 0 6px;font-size:16px" id="alSub">Pedidos acima de 15 min</h3>
+      <div id="alTbl"><table class="stack"><thead><tr><th>Loja</th><th>Pedido</th><th class="n">Tempo</th></tr></thead><tbody id="alBody"></tbody></table></div>
+      <button id="alMore" style="margin-top:8px">Mostrar mais</button></div>
+  </div>
+  <p class="mut" id="alNote" style="margin:10px 0 0"></p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap panel">
+  <div class="row" style="justify-content:space-between"><h2>Ranking de lojas</h2><button id="rkAll">Ver todas</button></div>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>#</th><th>Loja</th><th>Distrito</th><th class="n">Pedidos</th><th class="n">TMS médio</th><th class="n">% acima</th></tr></thead><tbody id="rank"></tbody></table></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap panel">
+  <div class="row" style="justify-content:space-between"><h2>Pedidos</h2>
+    <div class="acts"><button id="detCopy">Copiar</button><button id="detExp" class="pri">Exportar planilha</button></div></div>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Tipo</th><th>Loja</th><th>Distrito</th><th>Pedido ERP</th><th>Pedido Stoom</th><th>Integração</th><th>Fim</th><th class="n">TMS</th><th class="n">Tempo planilha</th></tr></thead><tbody id="det"></tbody></table></div>
+  <div class="row" style="margin-top:10px;justify-content:space-between"><span class="mut" id="pgTxt"></span><span class="acts"><button id="pgPrev">Anterior</button><button id="pgNext">Próxima</button></span></div>
+</div></section>
+
+<style>#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:9;max-width:90vw}</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <details class="panel"><summary style="cursor:pointer;font-weight:600">Dados carregados e importações</summary>
+    <p class="mut">Os dados ficam salvos no banco do Controle de TMS. O painel carrega os últimos <span id="diasTxt">62</span> dias; use o botão abaixo para ver datas mais antigas. Pedidos repetidos (mesmo ERP, Stoom e tarefa) são ignorados. Use a exportação "Tempo de Separação - Pedidos WMS Loja - Analítico".</p>
+    <button id="maisHist">Carregar 60 dias mais antigos</button>
+    <div id="batches" class="mut"></div>
+    <div id="admBox" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+      <h3 style="margin:0 0 6px;font-size:16px">Acesso dos funcionários</h3>
+      <p class="mut" style="margin:0 0 8px">O funcionário cria a conta na tela de entrada com o email dele. Depois você libera o email aqui.</p>
+      <form id="acForm" class="row"><input id="acEmail" type="email" placeholder="email@empresa.com.br" required style="flex:1 1 240px;max-width:360px"><button class="pri">Liberar acesso</button></form>
+      <div id="acList" class="mut" style="margin-top:8px"></div>
+    </div>
+  </details>
+</div></section>
+<footer><div class="wrap"><span><b>Controle de TMS</b> · Distrito SP5</span><span>Desenvolvido por <b>Felipe Prado</b></span></div></footer>
+<div id="toast" role="status"></div>
+<style>
+#login{position:fixed;inset:0;background:var(--bg);z-index:8;display:none;place-items:center;padding:20px}
+#login form{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:grid;gap:12px}
+#login input{width:100%}#login .err{color:var(--hot);font-size:14px;min-height:20px;margin:0}
+.lnk{background:none;border:0;color:var(--mut);text-decoration:underline;padding:0;min-height:32px;font-size:14px}
+</style>
+<div id="login"><form id="lgForm">
+  <span class="mark" style="justify-self:start">Distrito SP5</span>
+  <h1 style="font-size:32px">Controle de TMS</h1>
+  <p class="mut" id="lgSub" style="margin:0">Entre com seu email e senha.</p>
+  <input id="lgEmail" type="email" placeholder="Email" autocomplete="username" required>
+  <input id="lgPass" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" required minlength="6">
+  <button class="pri" id="lgBtn">Entrar</button>
+  <p class="err" id="lgErr"></p>
+  <div class="row" style="justify-content:space-between"><button type="button" class="lnk" id="lgMode">Primeiro acesso? Criar conta</button><button type="button" class="lnk" id="lgReset">Esqueci a senha</button></div>
+  <p class="mut" style="margin:0;font-size:13px">Desenvolvido por Felipe Prado</p>
+</form></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BASE=Date.UTC(2026,0,1),META=900;
+const tipos=[],tI=new Map(),dists=[],dI=new Map(),lojas=[],lI=new Map(),lojaDist=new Map();
+const T=[],L=[],ERP=[],STO=[],TAR=[],S=[],E=[],O=[],TMS=[],keys=new Set();
+const batches=[];
+let assets=null,downloads=null,XL=null;
+const sel={tipo:new Set(),dist:new Set(),loja:new Set()};
+let peds=new Set(),dFrom=0,dTo=0,page=0,alShow=100,rkAll=false,cur=null;
+
+const toast=t=>{const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',3500)};
+const hms=s=>{s=Math.round(s);const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')};
+const mmss=s=>{s=Math.round(s);const m=s/60|0,x=s%60;return m+':'+String(x).padStart(2,'0')};
+const dayStr=d=>{const t=new Date(BASE+d*864e5);return t.toISOString().slice(0,10)};
+const dayBr=d=>{const t=dayStr(d);return t.slice(8,10)+'/'+t.slice(5,7)};
+const strDay=s=>{const[y,m,d]=s.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-BASE)/864e5)};
+const now=new Date(),TODAY=Math.round((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-BASE)/864e5);
+const minTxt=sm=>{const d=sm/1440|0,m=sm%1440;return dayBr(d)+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const secTxt=s=>{const d=Math.floor(s/86400),r=s-d*86400;return dayBr(d)+' '+hms(r)};
+function bus(s,e){if(e<=s)return 0;let t=0;for(let d=Math.floor(s/86400),de=Math.floor(e/86400);d<=de;d++){const a=Math.max(s,d*86400+28800),b=Math.min(e,d*86400+79200);if(b>a)t+=b-a}return t}
+
+function idx(arr,map,k){if(!map.has(k)){map.set(k,arr.length);arr.push(k)}return map.get(k)}
+function merge(b,want){
+  const tm=b.tipos.map(x=>idx(tipos,tI,x));
+  const dm=b.dists.map(x=>idx(dists,dI,x));
+  const lm=b.lojas.map(([c,n,d])=>{const k=c+'|'+n;if(!lI.has(k)){lI.set(k,lojas.length);lojas.push({c,n,d:-1})}const li=lI.get(k);if(d>=0&&lojas[li].d<0)lojas[li].d=dm[d];return li});
+  let added=0;const out=[];const lines=b.r.split('\n');
+  for(const ln of lines){if(!ln)continue;const p=ln.split(',');const k=p[2]+'|'+p[3]+'|'+p[4];if(keys.has(k))continue;keys.add(k);
+    const sm=+p[5],eo=+p[6];T.push(tm[+p[0]]);L.push(lm[+p[1]]);ERP.push(p[2]);STO.push(p[3]);TAR.push(p[4]);S.push(sm);E.push(eo);O.push(p[7]===''?-1:+p[7]);TMS.push(bus(sm*60,sm*60+eo));added++;if(want)out.push(ln)}
+  return want?out:added}
+
+/* filtros */
+function chips(box,list,set,label){box.innerHTML=list.map(([v,t])=>`<button class="chip${set.has(v)?' on':''}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}
+function renderChips(){
+  chips($('tipoBox'),tipos.map((t,i)=>[i,t||'(sem tipo)']).sort((a,b)=>a[1].localeCompare(b[1])),sel.tipo);
+  const dl=dists.map((d,i)=>[i,d]).sort((a,b)=>a[1].localeCompare(b[1]));dl.push([-1,'Sem distrito']);chips($('distBox'),dl,sel.dist);
+  const q=$('lojaQ').value.trim().toUpperCase();
+  let ll=lojas.map((l,i)=>[i,l.n]).filter(([i,n])=>(!sel.dist.size||sel.dist.has(lojas[i].d))&&(!q||n.toUpperCase().includes(q)||lojas[i].c.includes(q))||sel.loja.has(i));
+  chips($('lojaBox'),ll.sort((a,b)=>a[1].localeCompare(b[1])),sel.loja);
+}
+for(const [id,key] of [['tipoBox','tipo'],['distBox','dist'],['lojaBox','loja']])
+  $(id).addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const v=+b.dataset.v,s=sel[key];s.has(v)?s.delete(v):s.add(v);page=0;alShow=100;renderChips();apply()});
+$('lojaQ').addEventListener('input',renderChips);
+let pt;$('pedQ').addEventListener('input',()=>{clearTimeout(pt);pt=setTimeout(()=>{peds=new Set($('pedQ').value.split(/[\s,;]+/).filter(Boolean));page=0;apply()},250)});
+$('clear').addEventListener('click',()=>{sel.tipo.clear();sel.dist.clear();sel.loja.clear();peds=new Set();$('pedQ').value='';$('lojaQ').value='';setRange(TODAY,TODAY);renderChips();apply()});
+const presets=[['Hoje',()=>[TODAY,TODAY]],['Ontem',()=>[TODAY-1,TODAY-1]],['7 dias',()=>[TODAY-6,TODAY]],['Mês atual',()=>[strDay(dayStr(TODAY).slice(0,8)+'01'),TODAY]],['Tudo',()=>[-9999,99999]]];
+$('presets').innerHTML=presets.map((p,i)=>`<button class="chip" data-i="${i}">${p[0]}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;let[a,z]=presets[+b.dataset.i][1]();if(a<-999){a=minDays()[0];z=maxDays()[0]}setRange(a,z);page=0;apply()});
+function minDays(){let m=1e9;for(const s of S)if(s<m)m=s;return[m/1440|0]}
+function maxDays(){let m=-1e9;for(const s of S)if(s>m)m=s;return[m/1440|0]}
+function setRange(a,z){dFrom=Math.min(a,z);dTo=Math.max(a,z);$('dFrom').value=dayStr(dFrom);$('dTo').value=dayStr(dTo)}
+$('dFrom').addEventListener('change',()=>{if($('dFrom').value){setRange(strDay($('dFrom').value),dTo);page=0;apply()}});
+$('dTo').addEventListener('change',()=>{if($('dTo').value){setRange(dFrom,strDay($('dTo').value));page=0;apply()}});
+$('lastDay').addEventListener('click',()=>{const d=maxDays()[0];setRange(d,d);apply()});
+
+/* cálculo */
+function apply(){
+  const a=dFrom*1440,z=(dTo+1)*1440,ids=[];let zeros=0;
+  for(let i=0;i<S.length;i++){const s=S[i];if(s<a||s>=z)continue;
+    if(sel.tipo.size&&!sel.tipo.has(T[i]))continue;
+    if(sel.dist.size&&!sel.dist.has(lojas[L[i]].d))continue;
+    if(sel.loja.size&&!sel.loja.has(L[i]))continue;
+    if(peds.size&&!peds.has(STO[i])&&!peds.has(ERP[i]))continue;
+    if(TMS[i]===0)zeros++;ids.push(i)}
+  cur={ids,zeros};render();
+}
+function render(){
+  const{ids,zeros}=cur;const has=ids.length>0;
+  $('empty').style.display=has?'none':'block';$('hero').style.display=has?'':'none';$('perSec').style.display=has?'':'none';$('alert').style.display=has?'':'none';
+  $('emptyTxt').textContent=dFrom===dTo?`Nenhum pedido em ${dayBr(dFrom)} com esses filtros.`:`Nenhum pedido entre ${dayBr(dFrom)} e ${dayBr(dTo)} com esses filtros.`;
+  let sum=0,ac=0;const hs=Array.from({length:24},()=>[0,0]),per=new Map();
+  for(const i of ids){const t=TMS[i];sum+=t;if(t>META)ac++;const h=(S[i]%1440)/60|0;hs[h][0]+=t;hs[h][1]++;
+    let p=per.get(L[i]);if(!p)per.set(L[i],p={l:L[i],n:0,s:0,a:0});p.n++;p.s+=t;if(t>META)p.a++}
+  const avg=has?sum/ids.length:0;
+  $('perTxt').textContent='TMS médio · '+(dFrom===dTo?dayBr(dFrom)+(dFrom===TODAY?' (hoje)':''):dayBr(dFrom)+' a '+dayBr(dTo));
+  $('avg').textContent=has?mmss(avg):'–';$('avg').style.color=avg>META?'var(--hot)':'var(--ok)';
+  $('avgTxt').textContent=has?(avg>META?`${mmss(avg-META)} acima da meta de 15:00`:`${mmss(META-avg)} abaixo da meta de 15:00`):'';
+  const rk=[...per.values()].map(p=>({...p,m:p.s/p.n})).sort((x,y)=>y.m-x.m);const bad=rk.filter(p=>p.m>META);
+  $('kPed').textContent=ids.length.toLocaleString('pt-BR');$('kAc').textContent=has?`${ac.toLocaleString('pt-BR')} (${(ac/ids.length*100).toFixed(1).replace('.',',')}%)`:'–';$('kLj').textContent=`${bad.length} de ${rk.length}`;
+  $('zeroTxt').textContent=zeros?`${zeros.toLocaleString('pt-BR')} pedidos executados com o relógio travado (22h às 08h) entraram na média como 0:00.`:'';
+  const mx=Math.max(META*1.3,...hs.map(h=>h[1]?h[0]/h[1]:0));
+  $('hours').innerHTML=hs.map((h,i)=>{const v=h[1]?h[0]/h[1]:0;return `<div class="b${i<8||i>=22?' night':''}" title="${i}h · ${h[1]} pedidos · ${mmss(v)}"><i class="${v>META?'hot':''}" style="height:${(v/mx*100).toFixed(1)}%"></i><span>${i%3===0?i+'h':''}</span></div>`}).join('')+`<div class="meta" style="bottom:calc(22px + ${(META/mx*100).toFixed(1)}% * (188/210))"><em>meta 15 min</em></div>`;
+  // períodos do dia
+  const PER=cur.PER=[['Manhã','08h–12h'],['Tarde','12h–18h'],['Noite','18h–22h'],['Madrugada','22h–08h']];
+  const pOf=h=>h>=8&&h<12?0:h>=12&&h<18?1:h>=18&&h<22?2:3;
+  const pt=PER.map(()=>({s:0,n:0,a:0})),pl=new Map();
+  for(const i of ids){const t=TMS[i],k=pOf((S[i]%1440)/60|0),q=pt[k];q.s+=t;q.n++;if(t>META)q.a++;
+    let m=pl.get(L[i]);if(!m)pl.set(L[i],m=PER.map(()=>({s:0,n:0})));m[k].s+=t;m[k].n++}
+  const pav=pt.map(q=>q.n?q.s/q.n:0);let top=0;pav.forEach((v,k)=>{if(v>pav[top])top=k});
+  let ph=0;hs.forEach((h,k)=>{const v=h[1]?h[0]/h[1]:0,b=hs[ph][1]?hs[ph][0]/hs[ph][1]:0;if(v>b)ph=k});
+  const pmx=Math.max(...pav,META);
+  cur.perTxt=has?`O TMS fica mais alto na ${PER[top][0].toLowerCase()} (${PER[top][1]}): ${mmss(pav[top])} de média, ${pav[top]>META?mmss(pav[top]-META)+' acima':mmss(META-pav[top])+' abaixo'} da meta. Hora de pico: ${ph}h, com ${mmss(hs[ph][0]/hs[ph][1])}.`+(top===3?(()=>{let d=0;[0,1,2].forEach(k=>{if(pav[k]>pav[d])d=k});return pt[d].n?` Com o relógio ligado o dia todo, o pior é a ${PER[d][0].toLowerCase()} (${PER[d][1]}): ${mmss(pav[d])}.`:''})():''):'';
+  $('perFind').textContent=cur.perTxt;
+  $('pers').innerHTML=PER.map(([n,f],k)=>{const q=pt[k],v=pav[k];return `<div class="per${k===top&&q.n?' top':''}"><span class="mut">${n} · ${f}</span><b class="${v>META?'hot':''}">${q.n?mmss(v):'–'}</b><span class="mut">${q.n.toLocaleString('pt-BR')} pedidos · ${q.n?(q.a/q.n*100).toFixed(0):0}% acima de 15 min</span><div class="bar" style="width:${(v/pmx*100).toFixed(0)}%;${v>META?'':'background:var(--ok)'}"></div></div>`}).join('');
+  cur.pl=pl;cur.pav=pav;cur.pt=pt;
+  $('heat').innerHTML=rk.slice(0,15).map(p=>{const m=pl.get(p.l),av=m.map(x=>x.n?x.s/x.n:-1);let w=0;av.forEach((v,k)=>{if(v>av[w])w=k});
+    return `<tr><td>${esc(lojas[p.l].n)}</td><td class="n ${p.m>META?'hot':''}">${mmss(p.m)}</td>`+av.map((v,k)=>{if(v<0)return '<td class="c mut">–</td>';const o=v>META?Math.min(.85,.18+(v-META)/(META*3)):0;return `<td class="c" style="background:${v>META?`rgba(255,46,126,${o.toFixed(2)})`:'transparent'};${k===w?'font-weight:700':''}">${mmss(v)}<small>${m[k].n} ped.</small></td>`}).join('')+`<td>${PER[w][0]}</td></tr>`}).join('');
+  // alerta
+  const al=ids.filter(i=>TMS[i]>META).sort((x,y)=>TMS[y]-TMS[x]);cur.al=al;cur.rk=rk;cur.bad=bad;
+  $('alTitle').textContent=bad.length?`${bad.length} ${bad.length===1?'loja':'lojas'} com TMS acima de 15 min`:'Nenhuma loja acima da meta';
+  $('alMsg').textContent=alertMsg();
+  $('alSub').textContent=`Pedidos acima de 15 min (${al.length.toLocaleString('pt-BR')})`;
+  const wm=bad.length?bad[0].m:1;
+  $('worst').innerHTML=(bad.length?bad:rk).slice(0,10).map(p=>`<tr><td>${esc(lojas[p.l].n)}</td><td class="n ${p.m>META?'hot':''}">${mmss(p.m)}</td><td class="n">${p.a}</td><td><div class="bar" style="width:${Math.min(100,p.m/wm*100).toFixed(0)}%;${p.m>META?'':'background:var(--ok)'}"></div></td></tr>`).join('');
+  $('alBody').innerHTML=al.slice(0,alShow).map(i=>`<tr><td>${esc(lojas[L[i]].n)}</td><td>${esc(STO[i]||ERP[i])}</td><td class="n hot">${hms(TMS[i])}</td></tr>`).join('');
+  $('alMore').style.display=al.length>alShow?'':'none';
+  $('alNote').textContent=al.length>alShow?`Mostrando ${alShow} de ${al.length.toLocaleString('pt-BR')}. Exportar e Copiar levam a lista completa.`:'';
+  // ranking
+  $('rank').innerHTML=rk.slice(0,rkAll?rk.length:15).map((p,k)=>{const l=lojas[p.l];return `<tr><td>${k+1}</td><td>${esc(l.n)}</td><td>${esc(l.d>=0?dists[l.d]:'Sem distrito')}</td><td class="n">${p.n}</td><td class="n ${p.m>META?'hot':''}">${mmss(p.m)}</td><td class="n">${(p.a/p.n*100).toFixed(0)}%</td></tr>`}).join('');
+  $('rkAll').textContent=rkAll?'Ver top 15':`Ver todas (${rk.length})`;
+  // detalhe
+  const sorted=cur.sorted=ids.slice().sort((x,y)=>TMS[y]-TMS[x]);const pg=50,pages=Math.max(1,Math.ceil(sorted.length/pg));page=Math.min(page,pages-1);
+  $('det').innerHTML=sorted.slice(page*pg,page*pg+pg).map(i=>{const l=lojas[L[i]];return `<tr><td>${esc(tipos[T[i]]||'–')}</td><td>${esc(l.n)}</td><td>${esc(l.d>=0?dists[l.d]:'–')}</td><td>${esc(ERP[i])}</td><td>${esc(STO[i])}</td><td>${minTxt(S[i])}</td><td>${secTxt(S[i]*60+E[i])}</td><td class="n ${TMS[i]>META?'hot':''}">${hms(TMS[i])}</td><td class="n">${O[i]>=0?hms(O[i]):'–'}</td></tr>`}).join('');
+  $('pgTxt').textContent=`${sorted.length.toLocaleString('pt-BR')} pedidos · página ${page+1} de ${pages} · do maior para o menor tempo`;
+  $('pgPrev').disabled=page===0;$('pgNext').disabled=page>=pages-1;
+}
+function alertMsg(){const b=cur.bad;if(!b.length)return 'Todas as lojas do filtro estão dentro da meta de 15 min.';
+  return `Atenção: ${b.length} ${b.length===1?'loja está':'lojas estão'} acima da meta de 15 min de TMS. Piores: `+b.slice(0,5).map(p=>`${lojas[p.l].n} (${mmss(p.m)})`).join(', ')+'.'}
+$('alMore').addEventListener('click',()=>{alShow+=200;render()});
+$('rkAll').addEventListener('click',()=>{rkAll=!rkAll;render()});
+$('pgPrev').addEventListener('click',()=>{page--;render()});$('pgNext').addEventListener('click',()=>{page++;render()});
+
+/* exportar e copiar */
+const alRows=()=>[['Loja','Pedido','Tempo'],...cur.al.map(i=>[lojas[L[i]].n,STO[i]||ERP[i],hms(TMS[i])])];
+const detRows=()=>[['Tipo de Pedido','Código Loja','Loja','Distrito','Pedido ERP','Pedido Stoom','Nº Tarefa','Integração','Fim','TMS (08h-22h)','TMS (min)','Tempo planilha'],...cur.sorted.map(i=>{const l=lojas[L[i]];return[tipos[T[i]],l.c,l.n,l.d>=0?dists[l.d]:'',ERP[i],STO[i],TAR[i],minTxt(S[i]),secTxt(S[i]*60+E[i]),hms(TMS[i]),+(TMS[i]/60).toFixed(2),O[i]>=0?hms(O[i]):'']})];
+const periodo=()=>dFrom===dTo?dayStr(dFrom):dayStr(dFrom)+'_a_'+dayStr(dTo);
+async function copy(text,n){try{await navigator.clipboard.writeText(text);toast(`${n} linhas copiadas`)}catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();toast(ok?`${n} linhas copiadas`:'Não foi possível copiar neste navegador')}}
+const tsv=r=>r.map(x=>x.join('\t')).join('\n');
+$('perCopy').addEventListener('click',()=>{const r=[['Período','Faixa','TMS médio','Pedidos','% acima de 15 min'],...cur.PER.map(([n,f],k)=>[n,f,cur.pt[k].n?mmss(cur.pav[k]):'-',cur.pt[k].n,cur.pt[k].n?(cur.pt[k].a/cur.pt[k].n*100).toFixed(0)+'%':'-'])];copy(cur.perTxt+'\n\n'+tsv(r),4)});
+const perRows=()=>{const P=cur.PER;return[['Loja','Distrito','TMS geral',...P.map(p=>p[0]+' ('+p[1]+')'),'Período crítico'],...cur.rk.map(p=>{const m=cur.pl.get(p.l),av=m.map(x=>x.n?x.s/x.n:-1);let w=0;av.forEach((v,k)=>{if(v>av[w])w=k});const l=lojas[p.l];return[l.n,l.d>=0?dists[l.d]:'',mmss(p.m),...av.map(v=>v<0?'':mmss(v)),P[w][0]]})]};
+$('alCopy').addEventListener('click',()=>copy(alertMsg()+'\n\n'+tsv(alRows()),cur.al.length));
+$('detCopy').addEventListener('click',()=>{const r=detRows();if(r.length>20001){toast('Muitas linhas para copiar: use Exportar ou filtre mais');return}copy(tsv(r),r.length-1)});
+function loadXL(){if(XL)return XL;return XL=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>{XL=null;no(new Error('Falha ao carregar o leitor de Excel'))};document.head.appendChild(s)})}
+async function exportXl(name,sheets){
+  try{toast('Gerando planilha…');const X=await loadXL();const wb=X.utils.book_new();for(const[n,r]of sheets)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(r),n);
+    const buf=X.write(wb,{bookType:'xlsx',type:'array'});
+    saveFile(name,new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));toast('Planilha pronta')}
+  catch(e){toast('Não foi possível gerar a planilha')}}
+function saveFile(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)}
+$('alExp').addEventListener('click',()=>exportXl(`Alerta_TMS_${periodo()}.xlsx`,[['Alerta TMS',alRows()],['Piores lojas',[['Loja','Distrito','Pedidos','TMS médio','Pedidos acima 15 min'],...cur.bad.map(p=>[lojas[p.l].n,lojas[p.l].d>=0?dists[lojas[p.l].d]:'',p.n,mmss(p.m),p.a])]]]));
+$('detExp').addEventListener('click',()=>exportXl(`TMS_${periodo()}.xlsx`,[['Pedidos',detRows()],['Por período',perRows()]]));
+
+/* importar */
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+function tSec(v){if(v==null||v==='')return null;if(typeof v==='number')return Math.round((v%1)*86400);const p=String(v).trim().split(':').map(Number);if(p.some(isNaN))return null;return p[0]*3600+(p[1]||0)*60+(p[2]||0)}
+function dDay(v){if(v==null||v==='')return null;if(typeof v==='number')return Math.floor(v)-46023;if(v instanceof Date)return Math.round((Date.UTC(v.getFullYear(),v.getMonth(),v.getDate())-BASE)/864e5);
+  const s=String(v).trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){const y=+m[3]<100?2000+ +m[3]:+m[3];return Math.round((Date.UTC(y,m[2]-1,+m[1])-BASE)/864e5)}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return strDay(m[0]);return null}
+function parseSheet(rows,fname){
+  let h=rows.findIndex(r=>r&&r.some(c=>norm(c)==='tipo de pedido'));if(h<0)throw new Error(`${fname}: não achei a linha de cabeçalho ("Tipo de Pedido")`);
+  const hd=rows[h].map(norm),col=f=>hd.findIndex(f);
+  const C={t:col(x=>x==='tipo de pedido'),c:col(x=>x.includes('codigo da loja')),n:col(x=>x.includes('nome da loja')),d:col(x=>x.startsWith('distrit')),erp:col(x=>x.includes('pedido erp')),sto:col(x=>x.includes('stoom')||x.includes('storm')),di:col(x=>x.includes('data integra')),hi:col(x=>x.includes('hora integra')),tar:col(x=>x.includes('tarefa')&&!x.includes('data')&&!x.includes('hora')),df:col(x=>x.includes('data fim')),hf:col(x=>x.includes('hora fim')),tot:col(x=>x.startsWith('tempo de separa'))};
+  for(const k of['n','di','hi','df','hf'])if(C[k]<0)throw new Error(`${fname}: coluna obrigatória não encontrada`);
+  const b={kind:'tms-v1',fonte:fname,em:new Date().toISOString(),tipos:[],dists:[],lojas:[],r:''},ti=new Map(),di=new Map(),li=new Map(),out=[];
+  const g=(r,k)=>C[k]>=0?r[C[k]]:'';
+  for(let i=h+1;i<rows.length;i++){const r=rows[i];if(!r)continue;const d1=dDay(g(r,'di')),h1=tSec(g(r,'hi')),d2=dDay(g(r,'df')),h2=tSec(g(r,'hf'));if(d1==null||h1==null||d2==null||h2==null)continue;
+    const t=idx(b.tipos,ti,String(g(r,'t')??'').trim());const code=String(g(r,'c')??'').trim(),name=String(g(r,'n')??'').trim();
+    let dv=String(g(r,'d')??'').trim();if(!dv||dv.startsWith('#')||dv.startsWith('=')){const li2=lI.get(code+'|'+name);dv=li2!=null&&lojas[li2].d>=0?dists[lojas[li2].d]:''}
+    const lk=code+'|'+name;if(!li.has(lk)){li.set(lk,b.lojas.length);b.lojas.push([code,name,dv?idx(b.dists,di,dv):-1])}
+    const sm=d1*1440+Math.floor(h1/60),eo=d2*86400+h2-sm*60,tot=tSec(g(r,'tot'));
+    const cl=x=>String(x??'').trim().replace(/[,\n]/g,'');
+    out.push([t,li.get(lk),cl(g(r,'erp')),cl(g(r,'sto')),cl(g(r,'tar')),sm,eo,tot==null?'':tot].join(','))}
+  b.r=out.join('\n');b.n=out.length;return b}
+const CFG=window.TMS_CONFIG||{},CH=8000;
+let fdb=null,user=null,isAdmin=false,loadedFrom=0,lotes=[];
+const DIAS=CFG.diasCarregados||62;$('diasTxt').textContent=DIAS;
+function status(t){const n=S.length;$('status').textContent=t||(n?`${n.toLocaleString('pt-BR')} pedidos · ${dayBr(minDays()[0])} a ${dayBr(maxDays()[0])}`:'Sem dados no período carregado')}
+
+/* importar e salvar no banco */
+async function saveBatch(b,lines,fonte){
+  const ref=fdb.collection('tms_lotes').doc(),em=new Date().toISOString(),byDay=new Map();
+  for(const ln of lines){const d=Math.floor(+ln.split(',')[5]/1440);if(!byDay.has(d))byDay.set(d,[]);byDay.get(d).push(ln)}
+  const parts=[];for(const[d,ls]of byDay)for(let k=0;k<ls.length;k+=CH)parts.push([d,ls.slice(k,k+CH)]);
+  let n=0;for(const[d,ls]of parts){status(`Salvando no banco… ${++n} de ${parts.length}`);
+    await fdb.collection('tms_dados').add({kind:'tms-v1',lote:ref.id,fonte,em,day:d,tipos:b.tipos,dists:b.dists,lojas:b.lojas,r:ls.join('\n')})}
+  await ref.set({fonte,em,n:lines.length,por:user.email,dias:[...byDay.keys()].sort((x,y)=>x-y)})}
+$('file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!isAdmin)return;
+  try{status('Lendo planilha…');const X=await loadXL();
+    for(const f of fs){const wb=X.read(await f.arrayBuffer(),{type:'array'});const rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+      const b=parseSheet(rows,f.name);const added=merge(b,true);
+      if(added.length)await saveBatch(b,added,f.name);
+      toast(`${f.name}: ${added.length.toLocaleString('pt-BR')} pedidos novos salvos. ${(b.n-added.length).toLocaleString('pt-BR')} repetidos ignorados.`)}
+    renderChips();apply();await loadLotes();status()}catch(err){status();toast(err.message||'Não consegui ler ou salvar o arquivo')}});
+
+/* carregar do banco */
+async function loadDays(from,to){let q=fdb.collection('tms_dados').where('day','>=',from);if(to!=null)q=q.where('day','<',to);
+  status('Carregando dados…');const snap=await q.get();let k=0;snap.forEach(d=>{merge(d.data());k++;});return k}
+async function loadLotes(){try{const s=await fdb.collection('tms_lotes').orderBy('em','desc').limit(60).get();lotes=s.docs.map(d=>({id:d.id,...d.data()}));renderBatches()}catch(_){}}
+function renderBatches(){$('batches').innerHTML=lotes.length?'<ul>'+lotes.map((b,i)=>`<li>${esc(b.fonte)} · ${esc(Number(b.n).toLocaleString('pt-BR'))} pedidos · importado em ${esc(new Date(b.em).toLocaleString('pt-BR'))}${isAdmin?` <button data-i="${i}" class="del">Remover</button>`:''}</li>`).join('')+'</ul>':'Nenhuma importação ainda.'}
+let delAsk=-1;
+$('batches').addEventListener('click',async e=>{const b=e.target.closest('.del');if(!b)return;const i=+b.dataset.i;
+  if(delAsk!==i){delAsk=i;b.textContent='Confirmar: apagar esses pedidos do banco';return}
+  try{b.disabled=true;const s=await fdb.collection('tms_dados').where('lote','==',lotes[i].id).get();for(const d of s.docs)await d.ref.delete();await fdb.collection('tms_lotes').doc(lotes[i].id).delete();toast('Importação removida. Recarregando…');setTimeout(()=>location.reload(),900)}catch(err){toast('Não foi possível remover')}});
+$('maisHist').addEventListener('click',async e=>{e.target.disabled=true;try{const to=loadedFrom;loadedFrom-=60;await loadDays(loadedFrom,to);renderChips();apply();status();toast('Histórico carregado')}catch(err){toast('Erro ao carregar histórico')}e.target.disabled=false});
+
+/* acesso dos funcionários (admin) */
+async function loadAcesso(){const s=await fdb.collection('acesso').get();$('acList').innerHTML=s.empty?'Nenhum email liberado ainda.':'<ul>'+s.docs.map(d=>`<li>${esc(d.id)} <button class="acDel" data-e="${esc(d.id)}">Remover</button></li>`).join('')+'</ul>'}
+$('acForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('acEmail').value.trim().toLowerCase();if(!em)return;try{await fdb.collection('acesso').doc(em).set({por:user.email,em:new Date().toISOString()});$('acEmail').value='';toast(em+' liberado');loadAcesso()}catch(err){toast('Não foi possível liberar')}});
+let acAsk='';$('acList').addEventListener('click',async e=>{const b=e.target.closest('.acDel');if(!b)return;const em=b.dataset.e;if(acAsk!==em){acAsk=em;b.textContent='Confirmar remoção';return}try{await fdb.collection('acesso').doc(em).delete();toast('Acesso removido');loadAcesso()}catch(err){toast('Não foi possível remover')}});
+
+/* login */
+let mode='in';const lerr=t=>$('lgErr').textContent=t;
+const msgs={'auth/invalid-credential':'Email ou senha incorretos.','auth/wrong-password':'Email ou senha incorretos.','auth/user-not-found':'Email ou senha incorretos.','auth/email-already-in-use':'Esse email já tem conta. Use Entrar.','auth/weak-password':'A senha precisa de pelo menos 6 caracteres.','auth/invalid-email':'Email inválido.','auth/too-many-requests':'Muitas tentativas. Espere alguns minutos.'};
+$('lgMode').addEventListener('click',()=>{mode=mode==='in'?'up':'in';$('lgBtn').textContent=mode==='in'?'Entrar':'Criar conta';$('lgMode').textContent=mode==='in'?'Primeiro acesso? Criar conta':'Já tenho conta';$('lgSub').textContent=mode==='in'?'Entre com seu email e senha.':'Crie sua conta. Depois peça ao Felipe para liberar seu acesso.';lerr('')});
+$('lgReset').addEventListener('click',async()=>{const em=$('lgEmail').value.trim();if(!em){lerr('Digite seu email acima.');return}try{await firebase.auth().sendPasswordResetEmail(em);lerr('');toast('Enviamos um email para redefinir a senha.')}catch(err){lerr(msgs[err.code]||'Não foi possível enviar.')}});
+$('lgForm').addEventListener('submit',async e=>{e.preventDefault();lerr('');const em=$('lgEmail').value.trim().toLowerCase(),pw=$('lgPass').value;$('lgBtn').disabled=true;
+  try{mode==='in'?await firebase.auth().signInWithEmailAndPassword(em,pw):await firebase.auth().createUserWithEmailAndPassword(em,pw)}catch(err){lerr(msgs[err.code]||'Erro: '+err.message)}$('lgBtn').disabled=false});
+$('sair').addEventListener('click',async()=>{await firebase.auth().signOut();location.reload()});
+
+setRange(TODAY,TODAY);renderChips();apply();
+if(!window.firebase||!CFG.apiKey||/COLE/.test(CFG.apiKey)){status('Falta configurar o arquivo config.js com os dados do Firebase')}
+else{firebase.initializeApp(CFG);fdb=firebase.firestore();
+  firebase.auth().onAuthStateChanged(async u=>{user=u;
+    if(!u){$('login').style.display='grid';return}
+    $('login').style.display='none';$('who').textContent=u.email;$('sair').style.display='';
+    isAdmin=(u.email||'').toLowerCase()===String(CFG.adminEmail||'').toLowerCase();
+    $('impBtn').style.display=isAdmin?'':'none';$('admBox').style.display=isAdmin?'':'none';
+    try{loadedFrom=TODAY-DIAS;await loadDays(loadedFrom);renderChips();apply();status();await loadLotes();if(isAdmin)loadAcesso()}
+    catch(err){status(' ');if(err.code==='permission-denied')toast('Seu acesso ainda não foi liberado. Peça ao Felipe para liberar o email '+u.email);else toast('Erro ao carregar: '+err.message)}});}
+}
+</script>
+</body>
+</html>

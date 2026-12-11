@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // TROQUE pelo seu email (o mesmo do adminEmail no config.js), em minúsculas
+    function admin() {
+      return request.auth != null && request.auth.token.email == 'fprado93@gmail.com';
+    }
+    function liberado() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/acesso/$(request.auth.token.email));
+    }
+
+    match /tms_dados/{id} { allow read: if admin() || liberado(); allow write: if admin(); }
+    match /tms_lotes/{id} { allow read: if admin() || liberado(); allow write: if admin(); }
+    match /acesso/{email} {
+      allow read: if admin() || (request.auth != null && request.auth.token.email == email);
+      allow write: if admin();
+    }
+  }
+}
