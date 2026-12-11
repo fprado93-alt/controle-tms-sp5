@@ -340,15 +340,22 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
         <select id="acTipo" style="font:16px Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><option value="ver">Visualização</option><option value="imp">Importador</option></select>
         <button class="pri">Liberar acesso</button></form>
       <div id="acList" class="mut" style="margin-top:8px"></div>
+      <h3 style="margin:20px 0 6px;font-size:16px">Criar logins em massa</h3>
+      <p class="mut" style="margin:0 0 8px">Cole um email por linha (ex.: um por loja). Todos recebem a mesma senha provisória e o mesmo tipo de acesso, e no primeiro acesso cada um é obrigado a criar a própria senha.</p>
+      <textarea id="bulkEmails" rows="6" placeholder="aruj@empresa.com.br&#10;grup@empresa.com.br&#10;..." style="width:100%;max-width:560px;font:15px Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></textarea>
+      <div class="row" style="margin-top:8px"><input id="bulkPass" placeholder="Senha provisória (mín. 6)" style="flex:1 1 200px;max-width:260px">
+        <select id="bulkTipo" style="font:16px Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><option value="ver">Visualização</option><option value="imp">Importador</option></select>
+        <button id="bulkBtn" class="pri">Criar logins</button><button id="bulkCopy" style="display:none">Copiar acessos para enviar</button></div>
+      <div id="bulkOut" class="mut" style="margin-top:8px"></div>
     </div>
   </details>
 </div></section>
 <footer><div class="wrap"><span><b>Controle de TMS</b> · Distrito SP5</span><span>Desenvolvido por <b>Felipe Prado</b></span></div></footer>
 <div id="toast" role="status"></div>
 <style>
-#login{position:fixed;inset:0;background:var(--bg);z-index:8;display:none;place-items:center;padding:20px}
-#login form{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:grid;gap:12px}
-#login input{width:100%}#login .err{color:var(--hot);font-size:14px;min-height:20px;margin:0}
+#login,#pwBox{position:fixed;inset:0;background:var(--bg);z-index:8;display:none;place-items:center;padding:20px}
+#login form,#pwBox form{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:grid;gap:12px}
+#login input,#pwBox input{width:100%}#login .err,#pwBox .err{color:var(--hot);font-size:14px;min-height:20px;margin:0}
 .lnk{background:none;border:0;color:var(--mut);text-decoration:underline;padding:0;min-height:32px;font-size:14px}
 </style>
 <div id="login"><form id="lgForm">
@@ -361,6 +368,15 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
   <p class="err" id="lgErr"></p>
   <div class="row" style="justify-content:space-between"><button type="button" class="lnk" id="lgMode">Primeiro acesso? Criar conta</button><button type="button" class="lnk" id="lgReset">Esqueci a senha</button></div>
   <p class="mut" style="margin:0;font-size:13px">Desenvolvido por Felipe Prado</p>
+</form></div>
+<div id="pwBox"><form id="pwForm">
+  <span class="mark" style="justify-self:start">Distrito SP5</span>
+  <h1 style="font-size:30px">Crie sua senha</h1>
+  <p class="mut" style="margin:0">É seu primeiro acesso. Troque a senha provisória por uma só sua.</p>
+  <input id="pw1" type="password" placeholder="Nova senha (mínimo 6 caracteres)" autocomplete="new-password" required minlength="6">
+  <input id="pw2" type="password" placeholder="Repita a nova senha" autocomplete="new-password" required minlength="6">
+  <button class="pri">Salvar senha e entrar</button>
+  <p class="err" id="pwErr"></p>
 </form></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -666,7 +682,7 @@ async function saveBatch(b,lines,fonte){
   for(const ln of lines){const d=Math.floor(+ln.split(',')[5]/1440);if(!byDay.has(d))byDay.set(d,[]);byDay.get(d).push(ln)}
   const parts=[];for(const[d,ls]of byDay)for(let k=0;k<ls.length;k+=CH)parts.push([d,ls.slice(k,k+CH)]);
   let n=0;for(const[d,ls]of parts){status(`Salvando no banco… ${++n} de ${parts.length}`);
-    await fdb.collection('tms_dados').add({kind:'tms-v1',lote:ref.id,fonte,em,day:d,tipos:b.tipos,dists:b.dists,lojas:b.lojas,r:ls.join('\n')})}
+    await fdb.collection('tms_dados').add({kind:'tms-v1',lote:ref.id,fonte,em,day:d,tipos:b.tipos,dists:b.dists,lojas:JSON.stringify(b.lojas),r:ls.join('\n')})}
   await ref.set({fonte,em,n:lines.length,por:user.email,dias:[...byDay.keys()].sort((x,y)=>x-y)})}
 $('file').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length||!canImport)return;
   try{status('Lendo planilha…');const X=await loadXL();
@@ -674,11 +690,11 @@ $('file').addEventListener('change',async e=>{const fs=[...e.target.files];e.tar
       const b=parseSheet(rows,f.name);const added=merge(b,true);
       if(added.length)await saveBatch(b,added,f.name);
       toast(`${f.name}: ${added.length.toLocaleString('pt-BR')} pedidos novos salvos. ${(b.n-added.length).toLocaleString('pt-BR')} repetidos ignorados.`)}
-    renderChips();apply();await loadLotes();status()}catch(err){status();toast(err.message||'Não consegui ler ou salvar o arquivo')}});
+    renderChips();apply();await loadLotes();status()}catch(err){status('A planilha NÃO foi salva no banco: '+(err.code==='permission-denied'?'sem permissão para importar':err.message));toast('Erro: a planilha não foi salva para os outros. Veja a mensagem no topo.')}});
 
 /* carregar do banco */
 async function loadDays(from,to){let q=fdb.collection('tms_dados').where('day','>=',from);if(to!=null)q=q.where('day','<',to);
-  status('Carregando dados…');const snap=await q.get();let k=0;snap.forEach(d=>{merge(d.data());k++;});return k}
+  status('Carregando dados…');const snap=await q.get();let k=0;snap.forEach(d=>{const x=d.data();if(typeof x.lojas==='string')x.lojas=JSON.parse(x.lojas);merge(x);k++;});return k}
 async function loadLotes(){try{const s=await fdb.collection('tms_lotes').orderBy('em','desc').limit(60).get();lotes=s.docs.map(d=>({id:d.id,...d.data()}));renderBatches()}catch(_){}}
 function renderBatches(){$('batches').innerHTML=lotes.length?'<ul>'+lotes.map((b,i)=>`<li>${esc(b.fonte)} · ${esc(Number(b.n).toLocaleString('pt-BR'))} pedidos · importado em ${esc(new Date(b.em).toLocaleString('pt-BR'))}${isAdmin?` <button data-i="${i}" class="del">Remover</button>`:''}</li>`).join('')+'</ul>':'Nenhuma importação ainda.'}
 let delAsk=-1;
@@ -688,9 +704,30 @@ $('batches').addEventListener('click',async e=>{const b=e.target.closest('.del')
 $('maisHist').addEventListener('click',async e=>{e.target.disabled=true;try{const to=loadedFrom;loadedFrom-=60;await loadDays(loadedFrom,to);renderChips();apply();status();toast('Histórico carregado')}catch(err){toast('Erro ao carregar histórico')}e.target.disabled=false});
 
 /* acesso dos funcionários (admin) */
-async function loadAcesso(){const s=await fdb.collection('acesso').get();$('acList').innerHTML=s.empty?'Nenhum email liberado ainda.':'<ul>'+s.docs.map(d=>{const imp=d.data().importa===true;return `<li style="margin:6px 0">${esc(d.id)} · <b>${imp?'Importador':'Visualização'}</b> <button class="acTog" data-e="${esc(d.id)}" data-i="${imp?1:0}">${imp?'Mudar para Visualização':'Mudar para Importador'}</button> <button class="acDel" data-e="${esc(d.id)}">Remover</button></li>`}).join('')+'</ul>'}
+async function loadAcesso(){const s=await fdb.collection('acesso').get();$('acList').innerHTML=s.empty?'Nenhum email liberado ainda.':'<ul>'+s.docs.map(d=>{const imp=d.data().importa===true;return `<li style="margin:6px 0">${esc(d.id)} · <b>${imp?'Importador':'Visualização'}</b>${d.data().trocarSenha?' · <i>aguardando 1º acesso</i>':''} <button class="acTog" data-e="${esc(d.id)}" data-i="${imp?1:0}">${imp?'Mudar para Visualização':'Mudar para Importador'}</button> <button class="acDel" data-e="${esc(d.id)}">Remover</button></li>`}).join('')+'</ul>'}
 $('acForm').addEventListener('submit',async e=>{e.preventDefault();const em=$('acEmail').value.trim().toLowerCase();if(!em)return;try{const imp=$('acTipo').value==='imp';await fdb.collection('acesso').doc(em).set({por:user.email,em:new Date().toISOString(),importa:imp});$('acEmail').value='';toast(em+' liberado como '+(imp?'Importador':'Visualização'));loadAcesso()}catch(err){toast('Não foi possível liberar')}});
 let acAsk='';$('acList').addEventListener('click',async e=>{const t=e.target.closest('.acTog');if(t){try{await fdb.collection('acesso').doc(t.dataset.e).update({importa:t.dataset.i!=='1'});toast('Tipo de acesso alterado');loadAcesso()}catch(err){toast('Não foi possível alterar')}return}const b=e.target.closest('.acDel');if(!b)return;const em=b.dataset.e;if(acAsk!==em){acAsk=em;b.textContent='Confirmar remoção';return}try{await fdb.collection('acesso').doc(em).delete();toast('Acesso removido');loadAcesso()}catch(err){toast('Não foi possível remover')}});
+
+/* senha nova no 1º acesso */
+function askNewPassword(email){return new Promise(res=>{$('pwBox').style.display='grid';$('pwForm').onsubmit=async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('pwErr').textContent='';
+  if(a.length<6){$('pwErr').textContent='A senha precisa de pelo menos 6 caracteres.';return}if(a!==b){$('pwErr').textContent='As duas senhas não são iguais.';return}
+  try{await firebase.auth().currentUser.updatePassword(a);await fdb.collection('acesso').doc(email).update({trocarSenha:false});$('pwBox').style.display='none';toast('Senha criada. Bem-vindo!');res()}
+  catch(err){$('pwErr').textContent=err.code==='auth/requires-recent-login'?'Saia e entre de novo com a senha provisória para trocar.':(msgs[err.code]||'Erro: '+err.message)}}})}
+
+/* logins em massa (admin) */
+let bulkDone=[];
+$('bulkBtn').addEventListener('click',async()=>{
+  const ems=[...new Set($('bulkEmails').value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))],pw=$('bulkPass').value;
+  if(!ems.length){toast('Cole pelo menos um email válido');return}if(pw.length<6){toast('A senha provisória precisa de pelo menos 6 caracteres');return}
+  const imp=$('bulkTipo').value==='imp',btn=$('bulkBtn');btn.disabled=true;
+  const sec=firebase.apps.find(a=>a.name==='bulk')||firebase.initializeApp(CFG,'bulk'),sa=sec.auth();const out=[];bulkDone=[];
+  for(const em of ems){let st,ok=false,novo=false;btn.textContent=`Criando ${out.length+1} de ${ems.length}…`;
+    try{await sa.createUserWithEmailAndPassword(em,pw);await sa.signOut();st='login criado';ok=novo=true}
+    catch(err){if(err.code==='auth/email-already-in-use'){st='já tinha login (senha dele não mudou)';ok=true}else st='erro: '+(msgs[err.code]||err.message)}
+    if(ok){try{await fdb.collection('acesso').doc(em).set({por:user.email,em:new Date().toISOString(),importa:imp,trocarSenha:novo},{merge:true});st+=' e liberado';if(novo)bulkDone.push(em)}catch(e){st+=', mas não foi liberado'}}
+    out.push([em,st]);$('bulkOut').innerHTML='<ul>'+out.map(([e,t])=>`<li>${esc(e)}: ${esc(t)}</li>`).join('')+'</ul>'}
+  btn.disabled=false;btn.textContent='Criar logins';$('bulkCopy').style.display=bulkDone.length?'':'none';loadAcesso();toast(`${bulkDone.length} logins criados`)});
+$('bulkCopy').addEventListener('click',()=>copy(`Controle de TMS: ${location.origin}\nNo primeiro acesso, entre com seu email e a senha provisória ${$('bulkPass').value} e crie sua senha.\n\n`+bulkDone.join('\n'),bulkDone.length));
 
 /* login */
 let mode='in';const lerr=t=>$('lgErr').textContent=t;
@@ -708,7 +745,8 @@ else{firebase.initializeApp(CFG);fdb=firebase.firestore();
     if(!u){$('login').style.display='grid';return}
     $('login').style.display='none';if(window.tmsScene)tmsScene.start();$('who').textContent=u.email;$('sair').style.display='';
     isAdmin=(u.email||'').toLowerCase()===String(CFG.adminEmail||'').toLowerCase();
-    canImport=isAdmin;if(!isAdmin){try{const a=await fdb.collection('acesso').doc((u.email||'').toLowerCase()).get();canImport=a.exists&&a.data().importa===true}catch(_){}}
+    canImport=isAdmin;if(!isAdmin){let a=null;try{a=await fdb.collection('acesso').doc((u.email||'').toLowerCase()).get();canImport=a.exists&&a.data().importa===true}catch(_){}
+      if(a&&a.exists&&a.data().trocarSenha===true)await askNewPassword((u.email||'').toLowerCase())}
     $('impBtn').style.display=canImport?'':'none';$('admBox').style.display=isAdmin?'':'none';
     try{loadedFrom=TODAY-DIAS;await loadDays(loadedFrom);renderChips();apply();status();await loadLotes();if(isAdmin)loadAcesso()}
     catch(err){status(' ');if(err.code==='permission-denied')toast('Seu acesso ainda não foi liberado. Peça ao Felipe para liberar o email '+u.email);else toast('Erro ao carregar: '+err.message)}});}
