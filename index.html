@@ -11,10 +11,9 @@
 /* VOICE: painel de operação, direto, como a página de números de um jornal
    IDEA: o cronômetro de separação — relógio que só corre das 08h às 22h
    PICTURE: o TMS médio grande contra a meta de 15 min, e o relógio do dia por hora
-   COLOUR and TYPE: gelo #dff1f7, tinta #06222e, rosa #ff2e7e para o que estoura a meta; Space Grotesk + Inter
+   COLOUR and TYPE: preto #050505, creme #f3efe7, âmbar #ffb020 de destaque, vermelho #ff3b30 para o que estoura a meta; Space Grotesk + Inter
    LAYOUT: filtros de um clique no topo, número e alerta lado a lado, ranking e detalhe abaixo */
-:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0c3242);--ink:light-dark(#06222e,#e6f4f8);--mut:light-dark(#4a6873,#93b3bd);--line:light-dark(#bcdbe5,#1d4b5c);--hot:#ff2e7e;--ok:light-dark(#0f7a5a,#4fd1a5);--chip:light-dark(#eef8fb,#0a2a37)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#050505;--card:#111010;--ink:#f3efe7;--mut:#8c867c;--line:#2a2724;--hot:#ff3b30;--ok:#ffb020;--chip:#1a1815;--amb:#ffb020}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
@@ -24,7 +23,7 @@ h2{font-size:22px}
 .mut{color:var(--mut);font-size:14px}
 button,.btn{font:500 15px Inter,sans-serif;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pri{background:var(--amb);color:#050505;border-color:var(--amb);font-weight:600}
 input{font:16px Inter,sans-serif;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -34,13 +33,164 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<style>
+/* Abertura black: o olhar do cachorro, o zoom no olho, o cronômetro âmbar do TMS e as 4 camadas */
+.sc{--u:min(calc(100vw/1440),calc(100svh/760));--sbg:#050505;--sink:#f3efe7;--smut:#8c867c;--hot:#ffb020;--hud:#ffe2a3;--hudg:#ffb020;--red:#ff3b30;--edge:calc(40*var(--u));--step:calc(250*var(--u));--plw:calc(220*var(--u));--plh:calc(260*var(--u));position:relative;height:400svh;background:var(--sbg);color:var(--sink);font-family:Inter,system-ui,sans-serif}
+.sc *{box-sizing:border-box}
+.sc .pin{position:sticky;top:0;height:100svh;overflow:hidden}
+.sc .stage{position:absolute;inset:0;pointer-events:none}
+.sc .world{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.sc .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,5,5,.92) 0,rgba(5,5,5,.6) 34%,rgba(5,5,5,0) 56%,rgba(5,5,5,.35) 100%)}
+.sc .wash{position:absolute;inset:0;background:var(--sbg);opacity:0}
+.sc .hudf{position:absolute;left:50%;top:50%;width:calc(640*var(--u));height:calc(640*var(--u));translate:-50% -50%;mix-blend-mode:screen}
+.sc .hud{width:100%;height:100%;overflow:visible;opacity:0}
+.sc .strokes{fill:none;stroke:var(--hud);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.sc .strokes .thin{stroke:#fff;stroke-width:1.5}.sc .strokes .meta{stroke:var(--hudg);stroke-width:5}.sc .strokes .over{stroke:var(--red);stroke-width:5}
+.sc .ticks{stroke:#fff;stroke-opacity:.7;stroke-width:1.2;opacity:0}.sc .ticks .big{stroke-width:2.4;stroke-opacity:1}
+.sc .scan{stroke:#fff;stroke-width:1;stroke-opacity:.22;opacity:0}
+.sc .needle{stroke:var(--red);stroke-width:3;stroke-linecap:round;opacity:0}
+.sc .hudtxt{fill:#fff;font-family:"Space Grotesk",Inter,sans-serif;opacity:0}
+.sc .lens{--spread:0;position:absolute;left:50%;top:48%;width:0;height:0;opacity:0}
+.sc .layer{position:absolute;left:0;top:0;translate:calc(-50% + var(--i)*var(--step)*var(--spread)) -50%}
+.sc .layer svg{display:block;width:var(--plw);height:var(--plh)}
+.sc .glow{position:absolute;left:50%;top:50%;width:calc(26*var(--u));height:calc(26*var(--u));translate:-50% -50%;border-radius:50%;background:#d9ffff;box-shadow:0 0 calc(6*var(--u)) calc(2*var(--u)) var(--hot),0 0 calc(34*var(--u)) calc(10*var(--u)) rgba(255,176,32,.45);opacity:0;transition:opacity .3s cubic-bezier(.22,1,.36,1)}
+.sc .glow[data-on=true]{opacity:1}
+.sc .sch{position:absolute;z-index:5;top:0;left:0;right:0;height:calc(80*var(--u));padding:0 var(--edge);display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid rgba(243,239,231,.16)}
+.sc .brand{display:flex;align-items:center;gap:10px;font:600 17px "Space Grotesk",sans-serif;color:var(--sink);text-decoration:none;white-space:nowrap}
+.sc .brand span{background:var(--sink);color:var(--sbg);font-size:12px;padding:3px 8px;border-radius:6px}
+.sc .lks{display:flex;gap:calc(30*var(--u))}.sc .lks a{color:var(--sink);text-decoration:none;font-size:15px;white-space:nowrap;transition:opacity .2s}.sc .lks a:hover{opacity:.6}
+.sc .go{display:flex;align-items:center;height:42px;padding:0 18px;border-radius:99px;background:var(--hot);color:#050505;text-decoration:none;font-weight:700;font-size:15px;white-space:nowrap;transition:transform .2s}.sc .go:hover{transform:scale(1.03)}
+.sc [data-rv]{opacity:0}
+@media (prefers-reduced-motion:reduce){.sc .glow{transition:none}}
+</style>
+<style>
+.sc .track{position:absolute;left:0;right:0;top:0}
+.sc .shero,.sc .feat{position:relative;height:100svh}
+.sc .stop{position:absolute;left:var(--edge);top:calc(144*var(--u));display:flex;flex-direction:column;gap:calc(16*var(--u))}
+.sc .eyb{color:var(--smut);font-size:calc(18*var(--u));line-height:1.2;margin:0}
+.sc .disp{font:500 calc(72*var(--u))/.95 "Space Grotesk",Inter,sans-serif;margin:0;letter-spacing:-.01em}
+.sc .disp .ln{display:block;white-space:nowrap}.sc .disp .acc{color:var(--hot)}.sc .ch{display:inline-block;white-space:pre}
+.sc .call{position:absolute;right:var(--edge);top:calc(144*var(--u));display:flex;align-items:center;gap:12px}
+.sc .ccard{width:calc(280*var(--u));padding:calc(22*var(--u));border-radius:calc(32*var(--u));background:rgba(243,239,231,.08);border:1px solid rgba(243,239,231,.18);backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:calc(10*var(--u))}
+.sc .ccard small{color:var(--smut);font-size:calc(15*var(--u))}
+.sc .ccard b{font:600 calc(58*var(--u))/1 "Space Grotesk",sans-serif}
+.sc .cbar{height:6px;border-radius:3px;background:rgba(243,239,231,.15);overflow:hidden}.sc .cbar i{display:block;height:100%;width:0;background:var(--hudg);border-radius:3px;transition:width .6s}
+.sc .pager{display:flex;flex-direction:column;gap:4px}.sc .pager i{width:8px;height:8px;border-radius:4px;background:rgba(243,239,231,.25)}.sc .pager i.on{height:16px;background:var(--hot)}
+.sc .bot{position:absolute;left:var(--edge);bottom:var(--edge);width:calc(460*var(--u));display:flex;flex-direction:column;gap:calc(26*var(--u))}
+.sc .bodyt{font-size:calc(18*var(--u));line-height:1.3;margin:0;color:var(--sink)}
+.sc .btns{display:flex;gap:12px;flex-wrap:wrap}
+.sc .btns a{display:flex;align-items:center;height:50px;padding:0 22px;border-radius:99px;text-decoration:none;font-weight:600;font-size:16px;white-space:nowrap;transition:transform .2s}.sc .btns a:hover{transform:scale(1.03)}
+.sc .b1{background:var(--hot);color:#050505}.sc .b2{color:var(--sink);box-shadow:inset 0 0 0 1px rgba(243,239,231,.45)}
+.sc .hint{position:absolute;right:var(--edge);bottom:var(--edge);display:flex;align-items:center;gap:12px;font-size:16px;white-space:nowrap}
+.sc .hint span{display:grid;place-items:center;width:40px;height:40px;border-radius:99px;background:rgba(243,239,231,.12)}
+.sc .fhead{position:absolute;left:var(--edge);top:calc(120*var(--u))}
+.sc .lead{position:absolute;right:var(--edge);top:calc(126*var(--u));width:calc(360*var(--u));font-size:calc(17*var(--u));line-height:1.35;color:var(--smut);margin:0}
+.sc .cards{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(40*var(--u));display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.sc .card{flex:0 0 calc(318*var(--u));padding:calc(24*var(--u));border-radius:calc(26*var(--u));background:rgba(243,239,231,.07);border:1px solid rgba(243,239,231,.16);outline:none;transition:background-color .3s,border-color .3s;cursor:default}
+.sc .card[data-active=true]{background:var(--hot);border-color:var(--hot)}
+.sc .chd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sc .ctt{font:600 calc(21*var(--u))/1.15 "Space Grotesk",sans-serif;color:var(--hudg);margin:0;transition:color .3s}
+.sc .cn{color:var(--smut);font-size:14px;transition:color .3s}
+.sc .cv{display:block;font:600 calc(40*var(--u))/1 "Space Grotesk",sans-serif;margin-top:calc(14*var(--u))}
+.sc .ctx{font-size:calc(15*var(--u));line-height:1.35;margin:calc(10*var(--u)) 0 0;color:var(--sink)}
+.sc .card[data-active=true],.sc .card[data-active=true] .ctt,.sc .card[data-active=true] .cn,.sc .card[data-active=true] .ctx{color:#050505}
+@media(max-width:1023px){
+  .sc{--u:min(calc(100vw/415),calc(100svh/760));--edge:calc(20*var(--u));--step:calc(88*var(--u));--plw:calc(96*var(--u));--plh:calc(114*var(--u))}
+  .sc .lks{display:none}.sc .sch{height:64px}.sc .go{height:38px;padding:0 14px;font-size:14px}
+  .sc .hudf{width:calc(640*150/210*var(--u));height:calc(640*150/210*var(--u))}
+  .sc .stop{top:calc(96*var(--u));right:var(--edge)}.sc .eyb{font-size:14px}.sc .disp{font-size:calc(38*var(--u))}.sc .disp .ln{white-space:normal}
+  .sc .call,.sc .hint{display:none}
+  .sc .bot{right:var(--edge);width:auto;bottom:24px;gap:18px}.sc .bodyt{font-size:15px}
+  .sc .fhead{top:calc(90*var(--u))}.sc .lead{left:var(--edge);right:var(--edge);width:auto;top:calc(190*var(--u));font-size:14px}
+  .sc .lens{top:52%}
+  .sc .cards{left:0;right:0;bottom:24px;justify-content:flex-start;padding:0 var(--edge);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .sc .cards::-webkit-scrollbar{display:none}
+  .sc .card{flex-basis:260px;scroll-snap-align:start}.sc .ctt{font-size:18px}.sc .cv{font-size:30px}.sc .ctx{font-size:14px}
+}
+</style>
+<section class="sc" id="sc" aria-label="Abertura do Controle de TMS">
+  <div class="pin">
+    <div class="stage">
+      <canvas class="world" data-sc="world" aria-hidden="true"></canvas>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        <linearGradient id="kraft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a14"/><stop offset="1" stop-color="#140e06"/></linearGradient>
+        <linearGradient id="kraftTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf6e"/><stop offset="1" stop-color="#b8790f"/></linearGradient>
+        <symbol id="paw" viewBox="-50 -50 100 100"><ellipse cx="0" cy="14" rx="22" ry="18"/><ellipse cx="-24" cy="-10" rx="9" ry="12"/><ellipse cx="-8" cy="-26" rx="9" ry="12"/><ellipse cx="10" cy="-26" rx="9" ry="12"/><ellipse cx="26" cy="-10" rx="9" ry="12"/></symbol>
+      </defs></svg>
+      <div class="shade" data-sc="shade"></div>
+      <div class="wash" data-sc="wash"></div>
+      <div class="hudf" aria-hidden="true">
+        <svg class="hud" viewBox="-320 -320 640 640" data-sc="hud">
+          <defs>
+            <filter id="scglow" x="-20%" y="-20%" width="140%" height="140%">
+              <feFlood flood-color="#ffb020" result="c"/><feGaussianBlur in="SourceAlpha" stdDeviation="2.5" result="t"/><feComposite in="c" in2="t" operator="in" result="tg"/>
+              <feGaussianBlur in="SourceAlpha" stdDeviation="8" result="w"/><feComposite in="c" in2="w" operator="in" result="wg"/>
+              <feMerge><feMergeNode in="wg"/><feMergeNode in="tg"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <clipPath id="scclip"><circle r="200"/></clipPath>
+          </defs>
+          <g class="scan" clip-path="url(#scclip)" data-sc="scan"></g>
+          <g class="ticks" data-sc="ticks"></g>
+          <g class="strokes" filter="url(#scglow)"><g data-sc="ring"></g><g data-sc="dial"></g></g>
+          <line class="needle" x1="0" y1="0" x2="0" y2="-215" data-sc="needle" filter="url(#scglow)"/>
+          <text class="hudtxt" data-sc="rd" y="350" text-anchor="middle" font-size="44" font-weight="600">–</text>
+          <text class="hudtxt" data-sc="rdl" y="306" text-anchor="middle" font-size="17" fill-opacity=".8">TMS médio · meta 15:00</text>
+        </svg>
+      </div>
+      <div class="lens" data-sc="lens" aria-hidden="true"></div>
+    </div>
+
+    <header class="sch" data-rv>
+      <a href="#sc" class="brand"><span>Distrito SP5</span>Controle de TMS</a>
+      <nav class="lks" aria-label="Seções"><a href="#painel">Painel</a><a href="#alert">Alertas</a><a href="#perSec">Períodos</a><a href="#ranking">Ranking</a></nav>
+      <a href="#painel" class="go">Ir ao painel</a>
+    </header>
+
+    <div class="track" data-sc="track">
+      <section class="shero">
+        <div class="stop">
+          <p class="eyb" data-rv>Distrito SP5 · Separação e-commerce</p>
+          <h1 class="disp" aria-label="De olho em cada minuto da separação." data-rv="hl">
+            <span class="ln" data-line aria-hidden="true">De olho em cada</span>
+            <span class="ln acc" data-line aria-hidden="true">minuto da separação.</span>
+          </h1>
+        </div>
+        <div class="call" data-rv>
+          <div class="ccard">
+            <small data-sc="cper">TMS médio</small>
+            <b data-sc="cavg">–</b>
+            <div class="cbar"><i data-sc="cbar"></i></div>
+            <small data-sc="cmeta">meta 15:00</small>
+          </div>
+          <div class="pager" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="bot">
+          <p class="bodyt" data-rv>Ração, areia, brinquedo: cada pedido que cai no WMS liga um relógio que só corre das 08h às 22h. Aqui você vê quanto cada loja leva para separar e quem passou da meta de 15 minutos.</p>
+          <div class="btns" data-rv><a href="#painel" class="b1">Ver painel</a><a href="#alert" class="b2">Ver alertas</a></div>
+        </div>
+        <div class="hint" data-rv>Role para entrar no olhar<span aria-hidden="true">↓</span></div>
+      </section>
+      <section class="feat">
+        <h2 class="disp fhead"><span class="ln">O que ele enxerga:</span><span class="ln acc">quatro camadas.</span></h2>
+        <p class="lead">Todo pedido passa pelas mesmas quatro camadas do TMS. Passe o mouse num cartão para acender a camada dele; os números seguem o filtro do painel.</p>
+        <div class="cards">
+          <article class="card" tabindex="0" data-active="false"><div class="chd"><h3 class="ctt">Pedido integrado</h3><span class="cn">01</span></div><b class="cv" data-sc="v1">–</b><p class="ctx">pedidos no período. O relógio arma quando o pedido cai no WMS.</p></article>
+          <article class="card" tabindex="0" data-active="false"><div class="chd"><h3 class="ctt">Relógio 08h–22h</h3><span class="cn">02</span></div><b class="cv" data-sc="v2">–</b><p class="ctx">de TMS médio. Feito com o relógio travado conta 0:00.</p></article>
+          <article class="card" tabindex="0" data-active="false"><div class="chd"><h3 class="ctt">Meta de 15 min</h3><span class="cn">03</span></div><b class="cv" data-sc="v3">–</b><p class="ctx">dos pedidos passaram da meta de 15 minutos.</p></article>
+          <article class="card" tabindex="0" data-active="false"><div class="chd"><h3 class="ctt">Alerta de lojas</h3><span class="cn">04</span></div><b class="cv" data-sc="v4">–</b><p class="ctx" data-sc="v4t">lojas acima da meta.</p></article>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
 
 <style>
 .top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;padding-bottom:0}
-.top h1{font-size:clamp(28px,4vw,42px)}
+.top h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.01em}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #status{font-size:14px;color:var(--mut)}
-.mark{display:inline-block;font:600 13px "Space Grotesk",sans-serif;background:var(--ink);color:var(--bg);padding:4px 10px;border-radius:6px;margin-bottom:10px}
+.mark{display:inline-block;font:600 13px "Space Grotesk",sans-serif;background:var(--amb);color:#050505;padding:4px 10px;border-radius:6px;margin-bottom:10px}
 footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--mut)}footer b{color:var(--ink)}
 </style>
 <header class="band"><div class="wrap top">
@@ -60,12 +210,12 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .lab{font-size:13px;color:var(--mut);width:100%;margin-bottom:-2px}
 .chip{min-height:36px;padding:6px 12px;border-radius:999px;background:var(--chip);font-size:14px}
-.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.on{background:var(--amb);color:#050505;border-color:var(--amb);font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 #lojaBox{max-height:150px;overflow-y:auto;padding:2px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
 </style>
-<section class="band" style="padding-top:18px;padding-bottom:0"><div class="wrap panel filters">
+<section class="band" id="painel" style="padding-top:18px;padding-bottom:0"><div class="wrap panel filters">
   <div class="row"><span class="lab">Data de integração</span>
     <input type="date" id="dFrom" aria-label="De"> <span class="mut">até</span> <input type="date" id="dTo" aria-label="Até">
     <span class="chips" id="presets"></span>
@@ -133,7 +283,7 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
 .pers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
 @media(max-width:760px){.pers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .per{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--chip)}
-.per.top{border:2px solid var(--hot)}
+.per.pk{border:2px solid var(--hot)}
 .per b{display:block;font:600 34px/1.1 "Space Grotesk",sans-serif;margin:4px 0}
 .per .bar{margin-top:10px}
 .find{font-size:17px;margin:8px 0 0}
@@ -166,7 +316,7 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap panel">
-  <div class="row" style="justify-content:space-between"><h2>Ranking de lojas</h2><button id="rkAll">Ver todas</button></div>
+  <div class="row" style="justify-content:space-between"><h2 id="ranking">Ranking de lojas</h2><button id="rkAll">Ver todas</button></div>
   <div class="scroll" style="margin-top:10px"><table><thead><tr><th>#</th><th>Loja</th><th>Distrito</th><th class="n">Pedidos</th><th class="n">TMS médio</th><th class="n">% acima</th></tr></thead><tbody id="rank"></tbody></table></div>
 </div></section>
 
@@ -217,11 +367,134 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script>
+window.tmsScene=(function(){
+  const S=document.getElementById('sc');if(!S)return{start(){},update(){}};
+  const q=s=>S.querySelector(s),qa=s=>[...S.querySelectorAll(s)];
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NS='http://www.w3.org/2000/svg';
+  // Constantes da cena (unidades da timeline: 3 telas de rolagem)
+  const SCENE={zoom:0,hud:0.65,ticks:0.95,track:1.0,wash:1.4,lens:1.5,spread:2.2,end:3.0};
+  const DIAL_MIN=30; // o mostrador do cronômetro vai de 0 a 30 min numa volta
+
+  // ---- O olhar: a foto do cachorro redesenhada a cada quadro (o zoom no olho) ----
+  const IMGW=1292,IMGH=1908,IRIS={x:559,y:597,r:11},EYE={x:496,y:539,s:120};
+  const view={zoom:0,extra:0};
+  const cv=q('[data-sc=world]'),cx=cv.getContext('2d');let photo=null,eyeImg=null,W=0,H=0,U=1,dpr=1,drawn='';
+  const ld=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
+  ld('dog.jpg').then(i=>{photo=i;drawn=''});ld('dog-eye.png').then(i=>{eyeImg=i;drawn=''});
+  new ResizeObserver(()=>{const r=cv.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;U=W<1024?Math.min(W/415,H/760):Math.min(W/1440,H/760);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);drawn=''}).observe(cv);
+  function frame(){requestAnimationFrame(frame);const key=view.zoom+'|'+view.extra+'|'+W+'|'+H+'|'+!!photo+!!eyeImg;if(key===drawn||!W||!H)return;drawn=key;
+    cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#050505';cx.fillRect(0,0,cv.width,cv.height);
+    if(!photo){const g=cx.createRadialGradient(cv.width*.6,cv.height*.45,0,cv.width*.6,cv.height*.45,cv.width*.5);g.addColorStop(0,'#2a1d08');g.addColorStop(1,'#050505');cx.fillStyle=g;cx.fillRect(0,0,cv.width,cv.height);return}
+    const mob=W<1024,s0=Math.max(W/IMGW,H/IMGH)*(mob?1.25:1.6);
+    let ox=(mob?.5:.64)*W-IRIS.x*s0,oy=(mob?.45:.44)*H-IRIS.y*s0;ox=Math.min(0,Math.max(W-IMGW*s0,ox));oy=Math.min(0,Math.max(H-IMGH*s0,oy));
+    const q0x=ox+IRIS.x*s0,q0y=oy+IRIS.y*s0,s1=(mob?62:88)*U/IRIS.r;
+    const s=s0*Math.pow(s1/s0,view.zoom),w=(s-s0)/(s1-s0),qx=q0x+(W/2-q0x)*w,qy=q0y+(H/2-q0y)*w,sc=s*(1+.3*view.extra);
+    const sx=IRIS.x-qx/sc,sy=IRIS.y-qy/sc;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+    cx.drawImage(photo,sx,sy,W/sc,H/sc,0,0,cv.width,cv.height);
+    const a=Math.min(1,Math.max(0,(view.zoom-.35)/.35));
+    if(eyeImg&&a>0){const k=dpr*sc;cx.globalAlpha=a;cx.setTransform(k,0,0,k,-sx*k,-sy*k);cx.drawImage(eyeImg,EYE.x,EYE.y,EYE.s,EYE.s);cx.globalAlpha=1;cx.setTransform(1,0,0,1,0,0)}
+  }
+  requestAnimationFrame(frame);
+
+  // ---- O cronômetro (HUD) ----
+  const xy=(deg,r)=>[r*Math.cos(deg*Math.PI/180),r*Math.sin(deg*Math.PI/180)];
+  const pt=(d,r)=>xy(d,r).map(v=>v.toFixed(2)).join(' ');
+  const arcD=(a,b,r)=>`M ${pt(a,r)} A ${r} ${r} 0 ${b-a>180?1:0} 1 ${pt(b,r)}`;
+  const circ=(r,f)=>`M ${pt(f,r)} A ${r} ${r} 0 1 1 ${pt(f+180,r)} A ${r} ${r} 0 1 1 ${pt(f,r)}`;
+  const st=(d,c)=>`<path d="${d}" pathLength="1"${c?` class="${c}"`:''} data-draw/>`;
+  let scan='';for(let y=-196;y<200;y+=8)scan+=`<line x1="-200" x2="200" y1="${y}" y2="${y}"/>`;q('[data-sc=scan]').innerHTML=scan;
+  q('[data-sc=ticks]').innerHTML=Array.from({length:60},(_,i)=>{const d=-90+i*6,big=i%5===0,[x1,y1]=xy(d,big?222:230),[x2,y2]=xy(d,242);return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${big?' class="big"':''}/>`}).join('');
+  q('[data-sc=ring]').innerHTML=[[121,257],[270,338],[27,60]].map(([a,b])=>st(arcD(a,b,272))).join('');
+  // meta: de 0 a 15 min (meia volta) em ciano; de 15 a 30 min em rosa
+  q('[data-sc=dial]').innerHTML=st(arcD(-90,90,254),'meta')+st(arcD(90,268,254),'over')+st(circ(80,-90),'thin')+st(circ(105,90),'thin')+st('M -110 0 H -300')+st('M 110 0 H 305');
+
+  // ---- As 4 camadas da caixa ----
+  const plate=(i,inner)=>`<div class="layer" data-layer="${i}" style="--i:${i-2.5}"><svg viewBox="0 0 220 260">${inner}</svg><span class="glow" data-on="false"></span></div>`;
+  q('[data-sc=lens]').innerHTML=
+    plate(1,`<rect x="10" y="20" width="200" height="220" rx="18" fill="url(#kraft)"/><rect x="10" y="20" width="200" height="22" rx="14" fill="url(#kraftTop)"/><rect x="99" y="20" width="22" height="220" fill="url(#kraftTop)" opacity=".9"/><use href="#paw" x="70" y="160" width="80" height="60" fill="#ffb020" opacity=".85"/>`)+
+    plate(2,`<rect x="10" y="20" width="200" height="220" rx="18" fill="#ffb020" fill-opacity=".14" stroke="#ffb020" stroke-opacity=".8" stroke-width="2"/><circle cx="110" cy="130" r="62" fill="none" stroke="#ffe2a3" stroke-width="3"/>${Array.from({length:12},(_,k)=>{const[a,b]=xy(-90+k*30,52),[c,d]=xy(-90+k*30,60);return `<line x1="${110+a}" y1="${130+b}" x2="${110+c}" y2="${130+d}" stroke="#ffe2a3" stroke-width="2.5"/>`}).join('')}<line x1="110" y1="130" x2="110" y2="86" stroke="#ffe2a3" stroke-width="4" stroke-linecap="round"/><line x1="110" y1="130" x2="146" y2="130" stroke="#ff3b30" stroke-width="4" stroke-linecap="round"/>`)+
+    plate(3,`<rect x="10" y="20" width="200" height="220" rx="18" fill="#ff3b30" fill-opacity=".1" stroke="#ff3b30" stroke-opacity=".75" stroke-width="2"/><circle cx="110" cy="130" r="66" fill="none" stroke="#ff3b30" stroke-width="3" stroke-opacity=".8"/><circle cx="110" cy="130" r="44" fill="none" stroke="#ff3b30" stroke-width="3" stroke-opacity=".6"/><text x="110" y="143" text-anchor="middle" font-family="Space Grotesk,sans-serif" font-size="38" font-weight="600" fill="#fff">15</text><text x="110" y="166" text-anchor="middle" font-size="12" font-family="Inter,sans-serif" fill="#fff" opacity=".8">min</text>`)+
+    plate(4,`<rect x="10" y="20" width="200" height="220" rx="18" fill="#f3efe7" fill-opacity=".08" stroke="#f3efe7" stroke-opacity=".7" stroke-width="2"/><path d="M110 78 L168 178 H52 Z" fill="none" stroke="#f3efe7" stroke-width="4" stroke-linejoin="round"/><rect x="106" y="112" width="8" height="38" rx="4" fill="#ff3b30"/><circle cx="110" cy="162" r="5" fill="#ff3b30"/>`);
+
+  // ---- Título letra a letra ----
+  qa('[data-line]').forEach(l=>{l.innerHTML=[...l.textContent].map(c=>`<span class="ch" data-ch>${c}</span>`).join('')});
+
+  // ---- Cartões acendem a camada ----
+  const cards=qa('.card'),glows=qa('.glow');
+  const setActive=i=>{cards.forEach((c,k)=>c.dataset.active=String(k===i));glows.forEach((g,k)=>g.dataset.on=String(k===i))};
+  cards.forEach((c,i)=>{c.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')setActive(i)});c.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')setActive(null)});c.addEventListener('focus',()=>setActive(i));c.addEventListener('blur',()=>setActive(null))});
+
+  // ---- Números do painel na cena ----
+  const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+  function update(o){
+    const has=o&&o.n>0,set=(k,v)=>{const e=q(`[data-sc=${k}]`);if(e)e.textContent=v};
+    set('cper',o&&o.per?o.per:'TMS médio');set('cavg',has?mmss(o.avg):'–');
+    set('cmeta',has?(o.avg>900?`${mmss(o.avg-900)} acima da meta de 15:00`:`${mmss(900-o.avg)} abaixo da meta de 15:00`):'Sem pedidos nesse período');
+    q('[data-sc=cavg]').style.color=has?(o.avg>900?'#ff3b30':'#ffb020'):'';
+    q('[data-sc=cbar]').style.width=has?Math.min(100,o.avg/1800*100)+'%':'0';q('[data-sc=cbar]').style.background=has&&o.avg>900?'#ff3b30':'#ffb020';
+    set('rd',has?mmss(o.avg):'–');
+    set('v1',has?o.n.toLocaleString('pt-BR'):'–');set('v2',has?mmss(o.avg):'–');
+    set('v3',has?(o.ac/o.n*100).toFixed(1).replace('.',',')+'%':'–');
+    set('v4',has?`${o.bad} de ${o.lojas}`:'–');set('v4t',has&&o.worst?`lojas acima da meta. A pior: ${o.worst}.`:'lojas acima da meta.');
+    const ang=has?Math.min(o.avg/60,DIAL_MIN)/DIAL_MIN*360:0;q('[data-sc=needle]').setAttribute('transform',`rotate(${ang.toFixed(1)})`);
+  }
+
+  // ---- Intro e cena de rolagem ----
+  let started=false;
+  function start(){
+    if(started)return;started=true;
+    if(!window.gsap||!window.ScrollTrigger){S.style.height='100svh';q('.world').style.opacity=1;qa('[data-rv]').forEach(e=>e.style.opacity=1);q('.feat').style.display='none';return}
+    gsap.registerPlugin(ScrollTrigger);
+    const lens=q('[data-sc=lens]'),hud=q('[data-sc=hud]');
+    if(reduced){
+      gsap.to([q('.world'),...qa('[data-rv]')],{opacity:1,duration:.4,ease:'power1.out'});
+      gsap.set(lens,{'--spread':1});
+      const tr=gsap.timeline({defaults:{ease:'none'},scrollTrigger:{trigger:S,start:'top top',end:'bottom bottom',scrub:1}});
+      tr.to(q('[data-sc=track]'),{yPercent:-50,duration:.7,ease:'power1.inOut'},SCENE.track).to(q('[data-sc=wash]'),{opacity:1,duration:.35},SCENE.wash).to(lens,{opacity:1,duration:.4},SCENE.lens).set({},{},SCENE.end);
+      return}
+    const RISE={opacity:1,y:0,filter:'blur(0px)',duration:.5,ease:'power2.out',clearProps:'filter,transform'};
+    const rv=qa('[data-rv]'),it=gsap.timeline();
+    it.fromTo(q('.world'),{opacity:0,filter:'blur(30px)'},{opacity:1,filter:'blur(0px)',duration:.7,ease:'power2.out',clearProps:'filter'},0)
+      .fromTo(q('.sch'),{y:-20,filter:'blur(8px)'},{...RISE,duration:.45},.1)
+      .fromTo(rv[1],{y:20,filter:'blur(8px)'},{...RISE,duration:.45},.1)
+      .set(q('[data-rv=hl]'),{opacity:1},.35)
+      .fromTo(q('.bodyt'),{y:30,filter:'blur(8px)'},RISE,.35)
+      .fromTo(q('.btns'),{y:20,filter:'blur(8px)'},RISE,.55)
+      .fromTo(q('.hint'),{y:20,filter:'blur(8px)'},RISE,.6)
+      .fromTo(q('.call'),{y:16,filter:'blur(10px)'},{...RISE,duration:.4},.95);
+    qa('[data-line]').forEach((l,k)=>it.from(l.querySelectorAll('[data-ch]'),{opacity:0,yPercent:35,filter:'blur(12px)',duration:.4,ease:'power2.out',stagger:.02,clearProps:'filter,transform'},k?.47:.35));
+    const blur={px:16},setBlur=()=>{lens.style.filter=blur.px>.05&&blur.px<15.95?`blur(${blur.px}px)`:''};
+    const tl=gsap.timeline({defaults:{ease:'none'},scrollTrigger:{trigger:S,start:'top top',end:'bottom bottom',scrub:1}});
+    tl.to(view,{zoom:1,duration:1,ease:'power1.inOut'},SCENE.zoom)
+      .to(q('[data-sc=shade]'),{opacity:.35,duration:.8},SCENE.zoom)
+      .fromTo(hud,{opacity:0,scale:.9},{opacity:1,scale:1,duration:.4,ease:'power2.out'},SCENE.hud)
+      .fromTo(qa('[data-sc=hud] [data-draw]'),{strokeDashoffset:1},{strokeDashoffset:0,duration:.4,ease:'power2.out'},SCENE.hud)
+      .fromTo(q('[data-sc=ring]'),{rotation:-20,svgOrigin:'0 0'},{rotation:25,svgOrigin:'0 0',duration:1.05},SCENE.hud)
+      .fromTo(q('[data-sc=scan]'),{opacity:0},{opacity:1,duration:.3},SCENE.hud+.1)
+      .fromTo(qa('[data-sc=ticks],[data-sc=needle],.hudtxt'),{opacity:0},{opacity:1,duration:.25,ease:'power2.out'},SCENE.ticks)
+      .to(q('[data-sc=track]'),{yPercent:-50,duration:.7,ease:'power1.inOut'},SCENE.track)
+      .to(view,{extra:1,duration:.35,ease:'power1.in'},SCENE.wash)
+      .to(q('[data-sc=wash]'),{opacity:1,duration:.35,ease:'power1.inOut'},SCENE.wash)
+      .to(hud,{opacity:0,scale:1.3,duration:.3,ease:'power1.in'},SCENE.wash)
+      .fromTo(lens,{opacity:0,scale:1.6},{opacity:1,scale:1,duration:.4,ease:'power2.out'},SCENE.lens)
+      .fromTo(blur,{px:16},{px:0,duration:.4,ease:'power2.out',onUpdate:setBlur},SCENE.lens)
+      .fromTo(lens,{'--spread':0},{'--spread':1,duration:.6,ease:'power2.inOut'},SCENE.spread)
+      .set({},{},SCENE.end);
+  }
+  return{start,update};
+})();
+</script>
+
 <script>
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BASE=Date.UTC(2026,0,1),META=900;
+const DISTRITOS=['ALESSANDRO-INT-1','ANA-CO-1','ANDERSON-SP3','ARMANDO-RS','ARNALDO SC-RS','CAROLINE-SP7','DAIANA-MG','DENIS-NE-2','DIEGO FERRAZ-RJ','ELIAB-NE-1','ELIANE-SP4','FABIANO-INT-2','FELIPE ARAÚJO-CO-2','FELIPE PRADO-SP5','GEORGIA-NE-3','JESSICA-MG-CO','LEONARDO-SP2','PATRÍCIA-SP6','SERGIO-SP1','TÁSCILA-PR-SC'];
 const tipos=[],tI=new Map(),dists=[],dI=new Map(),lojas=[],lI=new Map(),lojaDist=new Map();
 const T=[],L=[],ERP=[],STO=[],TAR=[],S=[],E=[],O=[],TMS=[],keys=new Set();
 const batches=[];
@@ -253,8 +526,8 @@ function merge(b,want){
 /* filtros */
 function chips(box,list,set,label){box.innerHTML=list.map(([v,t])=>`<button class="chip${set.has(v)?' on':''}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}
 function renderChips(){
-  chips($('tipoBox'),tipos.map((t,i)=>[i,t||'(sem tipo)']).sort((a,b)=>a[1].localeCompare(b[1])),sel.tipo);
-  const dl=dists.map((d,i)=>[i,d]).sort((a,b)=>a[1].localeCompare(b[1]));dl.push([-1,'Sem distrito']);chips($('distBox'),dl,sel.dist);
+  chips($('tipoBox'),tipos.map((t,i)=>[i,t]).filter(x=>x[1]).sort((a,b)=>a[1].localeCompare(b[1])),sel.tipo);
+  for(const d of DISTRITOS)idx(dists,dI,d);const dl=dists.map((d,i)=>[i,d]).filter(x=>x[1]&&!x[1].startsWith('#')).sort((a,b)=>a[1].localeCompare(b[1]));chips($('distBox'),dl,sel.dist);
   const q=$('lojaQ').value.trim().toUpperCase();
   let ll=lojas.map((l,i)=>[i,l.n]).filter(([i,n])=>(!sel.dist.size||sel.dist.has(lojas[i].d))&&(!q||n.toUpperCase().includes(q)||lojas[i].c.includes(q))||sel.loja.has(i));
   chips($('lojaBox'),ll.sort((a,b)=>a[1].localeCompare(b[1])),sel.loja);
@@ -297,6 +570,7 @@ function render(){
   $('avg').textContent=has?mmss(avg):'–';$('avg').style.color=avg>META?'var(--hot)':'var(--ok)';
   $('avgTxt').textContent=has?(avg>META?`${mmss(avg-META)} acima da meta de 15:00`:`${mmss(META-avg)} abaixo da meta de 15:00`):'';
   const rk=[...per.values()].map(p=>({...p,m:p.s/p.n})).sort((x,y)=>y.m-x.m);const bad=rk.filter(p=>p.m>META);
+  if(window.tmsScene)tmsScene.update({n:ids.length,avg,ac,bad:bad.length,lojas:rk.length,worst:bad[0]?lojas[bad[0].l].n:'',per:$('perTxt').textContent});
   $('kPed').textContent=ids.length.toLocaleString('pt-BR');$('kAc').textContent=has?`${ac.toLocaleString('pt-BR')} (${(ac/ids.length*100).toFixed(1).replace('.',',')}%)`:'–';$('kLj').textContent=`${bad.length} de ${rk.length}`;
   $('zeroTxt').textContent=zeros?`${zeros.toLocaleString('pt-BR')} pedidos executados com o relógio travado (22h às 08h) entraram na média como 0:00.`:'';
   const mx=Math.max(META*1.3,...hs.map(h=>h[1]?h[0]/h[1]:0));
@@ -312,10 +586,10 @@ function render(){
   const pmx=Math.max(...pav,META);
   cur.perTxt=has?`O TMS fica mais alto na ${PER[top][0].toLowerCase()} (${PER[top][1]}): ${mmss(pav[top])} de média, ${pav[top]>META?mmss(pav[top]-META)+' acima':mmss(META-pav[top])+' abaixo'} da meta. Hora de pico: ${ph}h, com ${mmss(hs[ph][0]/hs[ph][1])}.`+(top===3?(()=>{let d=0;[0,1,2].forEach(k=>{if(pav[k]>pav[d])d=k});return pt[d].n?` Com o relógio ligado o dia todo, o pior é a ${PER[d][0].toLowerCase()} (${PER[d][1]}): ${mmss(pav[d])}.`:''})():''):'';
   $('perFind').textContent=cur.perTxt;
-  $('pers').innerHTML=PER.map(([n,f],k)=>{const q=pt[k],v=pav[k];return `<div class="per${k===top&&q.n?' top':''}"><span class="mut">${n} · ${f}</span><b class="${v>META?'hot':''}">${q.n?mmss(v):'–'}</b><span class="mut">${q.n.toLocaleString('pt-BR')} pedidos · ${q.n?(q.a/q.n*100).toFixed(0):0}% acima de 15 min</span><div class="bar" style="width:${(v/pmx*100).toFixed(0)}%;${v>META?'':'background:var(--ok)'}"></div></div>`}).join('');
+  $('pers').innerHTML=PER.map(([n,f],k)=>{const q=pt[k],v=pav[k];return `<div class="per${k===top&&q.n?' pk':''}"><span class="mut">${n} · ${f}</span><b class="${v>META?'hot':''}">${q.n?mmss(v):'–'}</b><span class="mut">${q.n.toLocaleString('pt-BR')} pedidos · ${q.n?(q.a/q.n*100).toFixed(0):0}% acima de 15 min</span><div class="bar" style="width:${(v/pmx*100).toFixed(0)}%;${v>META?'':'background:var(--ok)'}"></div></div>`}).join('');
   cur.pl=pl;cur.pav=pav;cur.pt=pt;
   $('heat').innerHTML=rk.slice(0,15).map(p=>{const m=pl.get(p.l),av=m.map(x=>x.n?x.s/x.n:-1);let w=0;av.forEach((v,k)=>{if(v>av[w])w=k});
-    return `<tr><td>${esc(lojas[p.l].n)}</td><td class="n ${p.m>META?'hot':''}">${mmss(p.m)}</td>`+av.map((v,k)=>{if(v<0)return '<td class="c mut">–</td>';const o=v>META?Math.min(.85,.18+(v-META)/(META*3)):0;return `<td class="c" style="background:${v>META?`rgba(255,46,126,${o.toFixed(2)})`:'transparent'};${k===w?'font-weight:700':''}">${mmss(v)}<small>${m[k].n} ped.</small></td>`}).join('')+`<td>${PER[w][0]}</td></tr>`}).join('');
+    return `<tr><td>${esc(lojas[p.l].n)}</td><td class="n ${p.m>META?'hot':''}">${mmss(p.m)}</td>`+av.map((v,k)=>{if(v<0)return '<td class="c mut">–</td>';const o=v>META?Math.min(.85,.18+(v-META)/(META*3)):0;return `<td class="c" style="background:${v>META?`rgba(255,59,48,${o.toFixed(2)})`:'transparent'};${k===w?'font-weight:700':''}">${mmss(v)}<small>${m[k].n} ped.</small></td>`}).join('')+`<td>${PER[w][0]}</td></tr>`}).join('');
   // alerta
   const al=ids.filter(i=>TMS[i]>META).sort((x,y)=>TMS[y]-TMS[x]);cur.al=al;cur.rk=rk;cur.bad=bad;
   $('alTitle').textContent=bad.length?`${bad.length} ${bad.length===1?'loja':'lojas'} com TMS acima de 15 min`:'Nenhuma loja acima da meta';
@@ -428,11 +702,11 @@ $('lgForm').addEventListener('submit',async e=>{e.preventDefault();lerr('');cons
 $('sair').addEventListener('click',async()=>{await firebase.auth().signOut();location.reload()});
 
 setRange(TODAY,TODAY);renderChips();apply();
-if(!window.firebase||!CFG.apiKey||/COLE/.test(CFG.apiKey)){status('Falta configurar o arquivo config.js com os dados do Firebase')}
+if(!window.firebase||!CFG.apiKey||/COLE/.test(CFG.apiKey)){status('Falta configurar o arquivo config.js com os dados do Firebase');if(window.tmsScene)tmsScene.start()}
 else{firebase.initializeApp(CFG);fdb=firebase.firestore();
   firebase.auth().onAuthStateChanged(async u=>{user=u;
     if(!u){$('login').style.display='grid';return}
-    $('login').style.display='none';$('who').textContent=u.email;$('sair').style.display='';
+    $('login').style.display='none';if(window.tmsScene)tmsScene.start();$('who').textContent=u.email;$('sair').style.display='';
     isAdmin=(u.email||'').toLowerCase()===String(CFG.adminEmail||'').toLowerCase();
     canImport=isAdmin;if(!isAdmin){try{const a=await fdb.collection('acesso').doc((u.email||'').toLowerCase()).get();canImport=a.exists&&a.data().importa===true}catch(_){}}
     $('impBtn').style.display=canImport?'':'none';$('admBox').style.display=isAdmin?'':'none';
