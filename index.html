@@ -353,6 +353,22 @@ footer{padding:8px max(4vw,14px) 32px}footer .wrap{display:flex;flex-wrap:wrap;g
 <footer><div class="wrap"><span><b>Controle de TMS</b> · Distrito SP5</span><span>Desenvolvido por <b>Felipe Prado</b></span></div></footer>
 <div id="toast" role="status"></div>
 <style>
+#ub{position:fixed;right:16px;bottom:16px;z-index:7;display:none;align-items:center;gap:10px;padding:8px 8px 8px 10px;border-radius:99px;background:#111010;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100vw - 32px)}
+#ub .av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--amb);color:#050505;font:700 14px "Space Grotesk",sans-serif}
+#ub .who{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+#ub .who b{font-size:14px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ub .who small{font-size:12px;color:var(--amb)}
+#ub button{min-height:36px;padding:6px 12px;border-radius:99px;font-size:14px;white-space:nowrap}
+#ub #ubOut{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:600}
+@media(max-width:600px){#ub{left:12px;right:12px;bottom:12px}#ub .who b{max-width:130px}.sc .bot,.sc .cards{bottom:84px!important}}
+</style>
+<div id="ub" role="region" aria-label="Login conectado">
+  <span class="av" id="ubAv" aria-hidden="true"></span>
+  <span class="who"><b id="ubEmail"></b><small id="ubRole"></small></span>
+  <button id="ubTop" type="button" title="Voltar ao início">↑ Topo</button>
+  <button id="ubOut" type="button">Sair</button>
+</div>
+<style>
 #login,#pwBox{position:fixed;inset:0;background:var(--bg);z-index:8;display:none;place-items:center;padding:20px}
 #login form,#pwBox form{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:grid;gap:12px}
 #login input,#pwBox input{width:100%}#login .err,#pwBox .err{color:var(--hot);font-size:14px;min-height:20px;margin:0}
@@ -729,6 +745,11 @@ $('bulkBtn').addEventListener('click',async()=>{
   btn.disabled=false;btn.textContent='Criar logins';$('bulkCopy').style.display=bulkDone.length?'':'none';loadAcesso();toast(`${bulkDone.length} logins criados`)});
 $('bulkCopy').addEventListener('click',()=>copy(`Controle de TMS: ${location.origin}\nNo primeiro acesso, entre com seu email e a senha provisória ${$('bulkPass').value} e crie sua senha.\n\n`+bulkDone.join('\n'),bulkDone.length));
 
+/* barra do login conectado */
+function showUserBar(email){const ub=$('ub');$('ubAv').textContent=(email||'?').slice(0,2).toUpperCase();$('ubEmail').textContent=email;$('ubEmail').title=email;
+  $('ubRole').textContent=isAdmin?'Administrador':canImport?'Importador':'Visualização';ub.style.display='flex'}
+$('ubTop').addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'}));
+$('ubOut').addEventListener('click',async()=>{try{await firebase.auth().signOut()}catch(_){}location.reload()});
 /* login */
 let mode='in';const lerr=t=>$('lgErr').textContent=t;
 const msgs={'auth/invalid-credential':'Email ou senha incorretos.','auth/wrong-password':'Email ou senha incorretos.','auth/user-not-found':'Email ou senha incorretos.','auth/email-already-in-use':'Esse email já tem conta. Use Entrar.','auth/weak-password':'A senha precisa de pelo menos 6 caracteres.','auth/invalid-email':'Email inválido.','auth/too-many-requests':'Muitas tentativas. Espere alguns minutos.'};
@@ -747,7 +768,7 @@ else{firebase.initializeApp(CFG);fdb=firebase.firestore();
     isAdmin=(u.email||'').toLowerCase()===String(CFG.adminEmail||'').toLowerCase();
     canImport=isAdmin;if(!isAdmin){let a=null;try{a=await fdb.collection('acesso').doc((u.email||'').toLowerCase()).get();canImport=a.exists&&a.data().importa===true}catch(_){}
       if(a&&a.exists&&a.data().trocarSenha===true)await askNewPassword((u.email||'').toLowerCase())}
-    $('impBtn').style.display=canImport?'':'none';$('admBox').style.display=isAdmin?'':'none';
+    $('impBtn').style.display=canImport?'':'none';showUserBar(u.email||'');$('admBox').style.display=isAdmin?'':'none';
     try{loadedFrom=TODAY-DIAS;await loadDays(loadedFrom);renderChips();apply();status();await loadLotes();if(isAdmin)loadAcesso()}
     catch(err){status(' ');if(err.code==='permission-denied')toast('Seu acesso ainda não foi liberado. Peça ao Felipe para liberar o email '+u.email);else toast('Erro ao carregar: '+err.message)}});}
 }
