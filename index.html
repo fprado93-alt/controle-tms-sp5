@@ -711,7 +711,7 @@ let acAsk='';$('acList').addEventListener('click',async e=>{const t=e.target.clo
 /* senha nova no 1º acesso */
 function askNewPassword(email){return new Promise(res=>{$('pwBox').style.display='grid';$('pwForm').onsubmit=async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('pwErr').textContent='';
   if(a.length<6){$('pwErr').textContent='A senha precisa de pelo menos 6 caracteres.';return}if(a!==b){$('pwErr').textContent='As duas senhas não são iguais.';return}
-  try{await firebase.auth().currentUser.updatePassword(a);await fdb.collection('acesso').doc(email).update({trocarSenha:false});$('pwBox').style.display='none';toast('Senha criada. Bem-vindo!');res()}
+  try{await firebase.auth().currentUser.updatePassword(a);try{await fdb.collection('acesso').doc(email).update({trocarSenha:false})}catch(_){}$('pwBox').style.display='none';toast('Senha criada. Bem-vindo!');res()}
   catch(err){$('pwErr').textContent=err.code==='auth/requires-recent-login'?'Saia e entre de novo com a senha provisória para trocar.':(msgs[err.code]||'Erro: '+err.message)}}})}
 
 /* logins em massa (admin) */
